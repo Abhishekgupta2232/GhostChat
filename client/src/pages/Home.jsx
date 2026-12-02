@@ -20,7 +20,10 @@ import {
   Play,
   X,
   Share2,
-  Loader2
+  Loader2,
+  ShieldCheck,
+  EyeOff,
+  CheckCircle2
 } from "lucide-react";
 import SetupCard from "../components/SetupCard";
 import ConsentModal from "../components/ConsentModal";
@@ -32,7 +35,7 @@ import { socket } from "../utils/socket";
 const FAQ_ITEMS = [
   {
     q: "How does 'Invite a Friend' private room work?",
-    a: "Click 'Create Invite Link & QR' on the home page to generate a disposable private room code. Share the link or QR code with your friend—as soon as they open it, they join your waiting lobby with a random username, and a live 'Start Chat' button lights up on your screen."
+    a: "Click 'Create Invite Link' on the home page to generate a disposable private room code. Share the link or QR code with your friend—as soon as they open it, they join your waiting lobby with a random username, and a live 'Start Chat Now' button lights up on your screen."
   },
   {
     q: "How does GhostChat protect my privacy without an account?",
@@ -47,8 +50,34 @@ const FAQ_ITEMS = [
     a: "When you add comma-separated tags (like Music, Coding, Anime, or Cricket) and choose Match by Interests, our engine searches for active strangers sharing at least one tag. If no exact match appears within 10 seconds, a smart fallback bar smoothly expands your search to random online ghosts—or you can cancel anytime to keep waiting."
   },
   {
+    q: "Is GhostChat free to use on both mobile and desktop browsers?",
+    a: "Yes, GhostChat is 100% free and works directly in your mobile or desktop browser without installing an app or registering an account. You can switch dark themes, use swipe-to-reply on mobile, and disconnect or block any user in a single tap."
+  },
+  {
+    q: "How do I stay safe while chatting with strangers online?",
+    a: "Never share your real full name, home address, phone number, passwords, or financial details with strangers. If someone behaves inappropriately or shares unwanted links, use the built-in Skip/Next or Block & Report buttons immediately."
+  },
+  {
     q: "When will GhostChat Video Chat launch?",
     a: "GhostChat Video Chat (Phase 2) is currently under active development. We are building a peer-to-peer WebRTC video mode with zero server recording and built-in privacy controls so you can enjoy face-to-face stranger chats soon."
+  }
+];
+
+const HOW_IT_WORKS_STEPS = [
+  {
+    step: "01",
+    title: "Claim a Disposable Handle",
+    desc: "Start with an instant auto-generated ghost alias or customize it with optional interest tags and a country badge—no signup or email needed."
+  },
+  {
+    step: "02",
+    title: "Match Globally or Invite a Friend",
+    desc: "Pair in real time with a random stranger sharing your hobbies, or generate a private room link and QR code for a direct 1-on-1 chat."
+  },
+  {
+    step: "03",
+    title: "Chat & Vanish Without a Trace",
+    desc: "Use typing indicators, seen status, reactions, and Smart Vanish Mode. Once you disconnect or refresh, the session is erased from RAM."
   }
 ];
 
@@ -925,6 +954,42 @@ export default function Home({ onChatStateChange }) {
       </div>
 
       <section className="max-w-4xl w-full mx-auto mt-12 mb-8 space-y-14">
+        {/* How GhostChat Works (3-Step Guide) */}
+        <div>
+          <div className="text-center mb-8">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-accentSecondary/10 border border-accentSecondary/25 text-xs font-semibold uppercase tracking-widest text-accentSecondary">
+              <Zap className="w-3.5 h-3.5" />
+              How It Works
+            </span>
+            <h2 className="text-2xl sm:text-3xl font-extrabold mt-2.5 text-white">
+              Start Chatting in Three Simple Steps
+            </h2>
+            <p className="text-xs sm:text-sm text-textMuted max-w-lg mx-auto mt-2">
+              Jump straight into a conversation without registration, profiles, or permanent chat logs.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {HOW_IT_WORKS_STEPS.map((item) => (
+              <div
+                key={item.step}
+                className="glass-panel rounded-2xl p-5 border border-white/10 hover:border-accentSecondary/40 transition-all"
+              >
+                <span className="inline-flex items-center justify-center px-2.5 py-1 rounded-lg bg-accentSecondary/15 border border-accentSecondary/30 text-xs font-mono font-bold text-accentSecondary">
+                  STEP {item.step}
+                </span>
+                <h3 className="font-bold text-base text-white mt-3">
+                  {item.title}
+                </h3>
+                <p className="text-xs text-textMuted mt-1.5 leading-relaxed">
+                  {item.desc}
+                </p>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Platform Features Grid */}
         <div>
           <div className="text-center mb-8">
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-accentPrimary/10 border border-accentPrimary/25 text-xs font-semibold uppercase tracking-widest text-accentPrimary">
@@ -967,6 +1032,61 @@ export default function Home({ onChatStateChange }) {
           </div>
         </div>
 
+        {/* Zero-Log Architecture & Safety Overview */}
+        <div className="glass-panel rounded-3xl p-6 sm:p-8 border border-white/10 space-y-5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 className="text-xl sm:text-2xl font-bold text-white">
+                Why Zero-Log RAM-Only Privacy Matters
+              </h2>
+              <p className="text-xs sm:text-sm text-textMuted mt-1.5 leading-relaxed">
+                Unlike conventional messaging platforms that archive transcripts and user metadata on cloud databases, GhostChat processes active chat rooms strictly inside volatile server memory. When a session ends, every message disappears permanently.
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+            <div className="flex items-start gap-3">
+              <ShieldCheck className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
+              <div>
+                <h3 className="text-sm font-semibold text-white">No Account or Identity Trail</h3>
+                <p className="text-xs text-textMuted mt-0.5 leading-relaxed">
+                  Chat freely using a disposable handle without linking personal emails, phone numbers, or social profiles.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-start gap-3">
+              <EyeOff className="w-5 h-5 text-accentPrimary shrink-0 mt-0.5" />
+              <div>
+                <h3 className="text-sm font-semibold text-white">Built-In Safety & Moderation</h3>
+                <p className="text-xs text-textMuted mt-0.5 leading-relaxed">
+                  Automated spam link protection paired with instant skip, block, and report controls keeps conversations safe.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="pt-4 border-t border-white/10 flex flex-wrap items-center justify-between gap-3 text-xs text-textMuted">
+            <div className="flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+              <span>Always follow respectful communication standards while chatting.</span>
+            </div>
+            <div className="flex items-center gap-4">
+              <Link to="/about" className="text-accentPrimary hover:underline">
+                About GhostChat
+              </Link>
+              <Link to="/guidelines" className="text-accentPrimary hover:underline">
+                Community Guidelines
+              </Link>
+              <Link to="/privacy" className="text-accentPrimary hover:underline">
+                Privacy Policy
+              </Link>
+            </div>
+          </div>
+        </div>
+
+        {/* Frequently Asked Questions */}
         <div className="max-w-3xl mx-auto">
           <div className="text-center mb-6">
             <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-widest text-accentSecondary">
