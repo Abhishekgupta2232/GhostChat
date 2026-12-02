@@ -1,50 +1,63 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="midnight">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>GhostChat — Free Anonymous Random Chat Without Login | Talk to Strangers</title>
+
+    <!-- Favicon & PWA Manifest -->
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="manifest" href="/manifest.json" />
+    <meta name="theme-color" content="#080810" />
+
+    <!-- Primary SEO Meta Tags -->
+    <title>GhostChat — Free Anonymous Random Chat Without Login (Zero-Log)</title>
     <meta
       name="description"
-      content="GhostChat is a free, zero-storage anonymous random chat platform. Talk to strangers worldwide by interest or random match without login or registration. 100% ephemeral text chat."
+      content="Talk to strangers worldwide or invite a friend privately on GhostChat. 100% RAM-only ephemeral text chat with Vanish Mode, interest matching, and zero chat history."
     />
     <meta
       name="keywords"
-      content="anonymous chat, random chat, talk to strangers, omegle alternative, chat without login, stranger chat online, interest based random chat, ephemeral chat"
+      content="anonymous chat, random stranger chat, chat without login, omegle alternative, ephemeral chat, vanish mode chat, private room chat, GhostChat"
     />
+    <meta name="author" content="GhostChat" />
     <meta name="robots" content="index, follow" />
-    <meta name="theme-color" content="#09090f" />
+    <link rel="canonical" href="https://ghost-chat-virid.vercel.app/" />
 
-    <!-- OpenGraph / Social Preview -->
+    <!-- OpenGraph / WhatsApp / Facebook Preview Tags -->
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="GhostChat — Anonymous Random Chat Without Login" />
+    <meta property="og:site_name" content="GhostChat" />
+    <meta property="og:url" content="https://ghost-chat-virid.vercel.app/" />
+    <meta
+      property="og:title"
+      content="GhostChat — Anonymous Random Chat & Private Friend Rooms"
+    />
     <meta
       property="og:description"
-      content="Instant random text chat with strangers worldwide. Zero history, zero login, interest matching, and complete privacy."
-    />
-    <meta property="og:site_name" content="GhostChat" />
-
-    <!-- PWA & Icons -->
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="manifest" href="/manifest.json" />
-
-    <!-- Google Fonts -->
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
-      rel="stylesheet"
+      content="No signup, no database, zero chat logs. Match by interests, turn on Smart Vanish Mode, or share a private invite link with a friend."
     />
 
-    <!-- Structured SEO Schema -->
+    <!-- Twitter Card Tags -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:url" content="https://ghost-chat-virid.vercel.app/" />
+    <meta
+      name="twitter:title"
+      content="GhostChat — Free Anonymous Random Chat Without Login"
+    />
+    <meta
+      name="twitter:description"
+      content="100% ephemeral RAM-only stranger chat with Smart Vanish Mode, interest tags, and private QR/link rooms."
+    />
+
+    <!-- Structured Data (Schema.org) for Google Rich Results -->
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
         "@type": "WebApplication",
         "name": "GhostChat",
-        "applicationCategory": "CommunicationApplication",
+        "url": "https://ghost-chat-virid.vercel.app/",
+        "applicationCategory": "SocialNetworkingApplication",
         "operatingSystem": "Web",
-        "description": "Free zero-storage anonymous random chat platform to talk with strangers worldwide without login.",
+        "description": "Free anonymous random text chat and private invite rooms running on a zero-database, RAM-only ephemeral architecture.",
         "offers": {
           "@type": "Offer",
           "price": "0",
@@ -52,11 +65,8 @@
         }
       }
     </script>
-
-    <!-- Google AdSense Placeholder (Replace ca-pub-XXXXXXXXXXXXXXXX after approval) -->
-    <!-- <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-XXXXXXXXXXXXXXXX" crossorigin="anonymous"></script> -->
   </head>
-  <body class="bg-bgPrimary text-textMain antialiased selection:bg-accentPrimary/30">
+  <body class="bg-[#080810] text-white antialiased">
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>

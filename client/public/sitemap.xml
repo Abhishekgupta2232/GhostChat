@@ -1,27 +1,38 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
-    <loc>https://ghostchat.vercel.app/</loc>
+    <loc>https://ghost-chat-virid.vercel.app/</loc>
+    <lastmod>2026-12-02</lastmod>
     <changefreq>daily</changefreq>
     <priority>1.0</priority>
   </url>
   <url>
-    <loc>https://ghostchat.vercel.app/about</loc>
+    <loc>https://ghost-chat-virid.vercel.app/video</loc>
+    <lastmod>2026-12-02</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://ghost-chat-virid.vercel.app/about</loc>
+    <lastmod>2026-12-02</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://ghostchat.vercel.app/guidelines</loc>
+    <loc>https://ghost-chat-virid.vercel.app/guidelines</loc>
+    <lastmod>2026-12-02</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>
   </url>
   <url>
-    <loc>https://ghostchat.vercel.app/privacy</loc>
+    <loc>https://ghost-chat-virid.vercel.app/privacy</loc>
+    <lastmod>2026-12-02</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
-    <loc>https://ghostchat.vercel.app/terms</loc>
+    <loc>https://ghost-chat-virid.vercel.app/terms</loc>
+    <lastmod>2026-12-02</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
   </url>
