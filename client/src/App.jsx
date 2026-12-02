@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Routes, Route, useLocation } from "react-router-dom";
 import Navbar from "./components/Navbar";
 import Footer from "./components/Footer";
+import InstallAppBanner from "./components/InstallAppBanner";
 import Home from "./pages/Home";
 import LegalPages from "./pages/LegalPages";
 import { socket } from "./utils/socket";
@@ -58,6 +59,8 @@ export default function App() {
       </div>
 
       <Navbar theme={theme} setTheme={setTheme} onlineCount={onlineCount} />
+
+      <InstallAppBanner isChatActive={isChatActive} />
 
       <main
         className={`flex-1 w-full max-w-5xl mx-auto flex flex-col ${

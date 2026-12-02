@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { Ghost, Share2, Check, Palette } from "lucide-react";
 
 const THEMES = [
@@ -10,6 +10,11 @@ const THEMES = [
 
 export default function Navbar({ theme, setTheme, onlineCount }) {
   const [copied, setCopied] = useState(false);
+  const location = useLocation();
+
+  const handleLogoScrollTop = () => {
+    window.scrollTo({ top: 0, behavior: location.pathname === "/" ? "smooth" : "instant" });
+  };
 
   const handleShareInvite = async () => {
     const shareUrl = window.location.origin;
@@ -40,8 +45,12 @@ export default function Navbar({ theme, setTheme, onlineCount }) {
   return (
     <header className="sticky top-0 z-40 w-full glass-panel border-b border-borderSubtle">
       <div className="max-w-5xl mx-auto px-3 sm:px-4 h-14 sm:h-16 flex items-center justify-between gap-1.5 sm:gap-3">
-        {/* Brand Logo */}
-        <Link to="/" className="flex items-center gap-2 min-w-0 shrink">
+        {/* Brand Logo & Text */}
+        <Link
+          to="/"
+          onClick={handleLogoScrollTop}
+          className="flex items-center gap-2 min-w-0 shrink cursor-pointer"
+        >
           <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-gradient-to-br from-accentPrimary to-accentSecondary flex items-center justify-center shadow-lg shadow-accentPrimary/20 shrink-0">
             <Ghost className="w-4 h-4 sm:w-5 sm:h-5 text-white" />
           </div>

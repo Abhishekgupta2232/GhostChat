@@ -1,15 +1,28 @@
 import React from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { Ghost, ShieldCheck, Lock, Sparkles } from "lucide-react";
 
 export default function Footer() {
+  const location = useLocation();
+
+  const handleScrollToSetup = () => {
+    window.scrollTo({
+      top: 0,
+      behavior: location.pathname === "/" ? "smooth" : "instant"
+    });
+  };
+
   return (
     <footer className="mt-12 w-full border-t border-white/10 bg-[#06060b]/90 backdrop-blur-xl">
       <div className="max-w-5xl mx-auto px-4 py-8 sm:py-10">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-8 pb-8 border-b border-white/[0.07]">
           {/* Column 1: Brand & Ephemeral Promise */}
           <div className="space-y-3">
-            <Link to="/" className="inline-flex items-center gap-2.5">
+            <Link
+              to="/"
+              onClick={handleScrollToSetup}
+              className="inline-flex items-center gap-2.5"
+            >
               <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-accentPrimary to-accentSecondary flex items-center justify-center shadow-md shadow-accentPrimary/20 shrink-0">
                 <Ghost className="w-4 h-4 text-white" />
               </div>
@@ -33,7 +46,11 @@ export default function Footer() {
             </h3>
             <ul className="space-y-2.5 text-xs text-textMuted">
               <li>
-                <Link to="/" className="hover:text-white transition-colors">
+                <Link
+                  to="/"
+                  onClick={handleScrollToSetup}
+                  className="hover:text-white transition-colors"
+                >
                   Start Anonymous Chat
                 </Link>
               </li>

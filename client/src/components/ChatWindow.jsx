@@ -177,6 +177,8 @@ function InstagramMessageBubble({
   msg,
   isLatestMyMessage,
   isConnected,
+  isMobilePickerOpen,
+  onToggleMobilePicker,
   onTriggerReply,
   onReactMessage,
   renderMessageText
@@ -189,8 +191,15 @@ function InstagramMessageBubble({
   const touchStartY = useRef(null);
   const hasTriggeredHaptic = useRef(false);
   const lastTapTime = useRef(0);
+  const singleTapTimer = useRef(null);
 
   const SWIPE_THRESHOLD = 52;
+
+  useEffect(() => {
+    return () => {
+      if (singleTapTimer.current) clearTimeout(singleTapTimer.current);
+    };
+  }, []);
 
   const triggerHeartReaction = () => {
     if (!isConnected) return;
@@ -233,16 +242,30 @@ function InstagramMessageBubble({
     }
   };
 
-  const handleTouchEnd = () => {
+  const handleTouchEnd = (e) => {
     if (Math.abs(swipeOffset) >= SWIPE_THRESHOLD && isConnected) {
       onTriggerReply({
         id: msg.id,
         text: /^\|\|.+\|\|$/.test(msg.text) ? "🔒 Hidden spoiler" : msg.text
       });
-    } else if (Math.abs(swipeOffset) < 6) {
+    } else if (Math.abs(swipeOffset) < 6 && isConnected) {
+      // Ignore if user tapped an existing reaction pill or spoiler button
+      if (e.target.closest("button")) {
+        setSwipeOffset(0);
+        touchStartX.current = null;
+        touchStartY.current = null;
+        return;
+      }
+
       const now = Date.now();
-      if (now - lastTapTime.current < 280) {
+      if (now - lastTapTime.current < 260) {
+        if (singleTapTimer.current) clearTimeout(singleTapTimer.current);
+        onToggleMobilePicker(null);
         triggerHeartReaction();
+      } else {
+        singleTapTimer.current = setTimeout(() => {
+          onToggleMobilePicker(isMobilePickerOpen ? null : msg.id);
+        }, 230);
       }
       lastTapTime.current = now;
     }
@@ -250,6 +273,21 @@ function InstagramMessageBubble({
     setSwipeOffset(0);
     touchStartX.current = null;
     touchStartY.current = null;
+  };
+
+  const handleMobileEmojiSelect = (e, emoji) => {
+    e.stopPropagation();
+    onReactMessage(msg.id, emoji);
+    onToggleMobilePicker(null);
+  };
+
+  const handleMobileReplySelect = (e) => {
+    e.stopPropagation();
+    onTriggerReply({
+      id: msg.id,
+      text: /^\|\|.+\|\|$/.test(msg.text) ? "🔒 Hidden spoiler" : msg.text
+    });
+    onToggleMobilePicker(null);
   };
 
   const hasReactions = msg.reactions && msg.reactions.length > 0;
@@ -263,6 +301,41 @@ function InstagramMessageBubble({
         isMe ? "items-end" : "items-start"
       } ${hasReactions ? "mb-3.5" : "mb-1"}`}
     >
+      {/* Mobile Single-Tap Emoji Reaction Bar */}
+      {isConnected && isMobilePickerOpen && (
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className={`sm:hidden mb-1.5 z-30 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-[#161628]/95 backdrop-blur-xl border border-accentPrimary/45 shadow-2xl shadow-black/70 animate-fadeIn ${
+            isMe ? "self-end" : "self-start"
+          }`}
+        >
+          {REACTION_EMOJIS.map((emoji) => {
+            const active = msg.reactions?.includes(emoji);
+            return (
+              <button
+                key={emoji}
+                type="button"
+                onClick={(e) => handleMobileEmojiSelect(e, emoji)}
+                className={`text-base leading-none p-1 rounded-full transition-transform active:scale-125 ${
+                  active ? "bg-accentPrimary/25 ring-1 ring-accentPrimary/60" : ""
+                }`}
+              >
+                {emoji}
+              </button>
+            );
+          })}
+          <span className="w-[1px] h-4 bg-white/15 mx-0.5" />
+          <button
+            type="button"
+            onClick={handleMobileReplySelect}
+            title="Reply"
+            className="p-1 text-textMuted hover:text-white active:scale-110 transition-transform"
+          >
+            <Reply className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
       {Math.abs(swipeOffset) > 12 && (
         <div
           className={`absolute top-1/2 -translate-y-1/2 flex items-center justify-center w-7 h-7 rounded-full bg-accentPrimary/20 border border-accentPrimary/40 text-accentPrimary ${
@@ -298,7 +371,7 @@ function InstagramMessageBubble({
               : isMe
               ? "bg-gradient-to-br from-accentPrimary via-purple-500 to-accentSecondary text-white rounded-br-md shadow-accentPrimary/15"
               : "bg-[#161626]/95 backdrop-blur-md border border-white/10 text-white rounded-bl-md"
-          }`}
+          } ${isMobilePickerOpen ? "ring-2 ring-accentPrimary/60" : ""}`}
         >
           {msg.replyTo && (
             <div className="mb-1.5 px-2.5 py-1 rounded-xl bg-black/25 border-l-2 border-white/60 text-[11px] opacity-85 truncate max-w-[200px] sm:max-w-[220px]">
@@ -407,6 +480,7 @@ export default function ChatWindow({
   const [escConfirm, setEscConfirm] = useState(false);
   const [latencyMs, setLatencyMs] = useState(24);
   const [revealedSpoilers, setRevealedSpoilers] = useState({});
+  const [activeMobileReactionMsgId, setActiveMobileReactionMsgId] = useState(null);
 
   const [showVanishInfo, setShowVanishInfo] = useState(false);
   const [hasSeenVanishInfo, setHasSeenVanishInfo] = useState(() => {
@@ -421,6 +495,7 @@ export default function ChatWindow({
   const typingTimeoutRef = useRef(null);
   const lastIcebreakerRef = useRef("");
   const lastScreenshotRef = useRef(0);
+  const mobileBlurTimestampRef = useRef(0);
 
   let latestMyMessageId = null;
   for (let i = messages.length - 1; i >= 0; i--) {
@@ -443,6 +518,7 @@ export default function ChatWindow({
     setEscConfirm(false);
     setReplyTo(null);
     setShowVanishInfo(false);
+    setActiveMobileReactionMsgId(null);
     if (status === "searching") {
       setFallbackSeconds(10);
       setFallbackCanceled(false);
@@ -497,6 +573,7 @@ export default function ChatWindow({
     return () => document.removeEventListener("visibilitychange", handleVisibility);
   }, [status]);
 
+  // Desktop + Mobile Screenshot Detection
   useEffect(() => {
     const triggerScreenshotAlert = () => {
       const now = Date.now();
@@ -511,6 +588,31 @@ export default function ChatWindow({
       if (e.key === "PrintScreen") {
         triggerScreenshotAlert();
       }
+    };
+
+    // Mobile OS screenshot gestures (3-finger swipe / Power+Volume) briefly blur window while keeping page visible
+    const handleWindowBlur = () => {
+      if (status !== "connected") return;
+      if (!document.hidden) {
+        mobileBlurTimestampRef.current = Date.now();
+      }
+    };
+
+    const handleWindowFocus = () => {
+      if (status !== "connected") return;
+      const elapsed = Date.now() - mobileBlurTimestampRef.current;
+      const isTouchDevice =
+        "ontouchstart" in window || navigator.maxTouchPoints > 0;
+      if (
+        isTouchDevice &&
+        mobileBlurTimestampRef.current > 0 &&
+        elapsed > 80 &&
+        elapsed < 1800 &&
+        !document.hidden
+      ) {
+        triggerScreenshotAlert();
+      }
+      mobileBlurTimestampRef.current = 0;
     };
 
     const handleKeyDown = (e) => {
@@ -548,9 +650,13 @@ export default function ChatWindow({
 
     window.addEventListener("keyup", handleKeyUp);
     window.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("blur", handleWindowBlur);
+    window.addEventListener("focus", handleWindowFocus);
     return () => {
       window.removeEventListener("keyup", handleKeyUp);
       window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("blur", handleWindowBlur);
+      window.removeEventListener("focus", handleWindowFocus);
     };
   }, [escConfirm, replyTo, status, showVanishInfo, onNextStranger, onScreenshotDetected]);
 
@@ -596,6 +702,7 @@ export default function ChatWindow({
     onSendMessage(trimmed, replyTo);
     setInputText("");
     setReplyTo(null);
+    setActiveMobileReactionMsgId(null);
     socket.emit("typing", false);
   };
 
@@ -768,6 +875,7 @@ export default function ChatWindow({
       {/* INTERNAL SCROLLABLE CHAT BODY */}
       <div
         ref={chatContainerRef}
+        onClick={() => setActiveMobileReactionMsgId(null)}
         style={{
           backgroundImage: vanishMode
             ? `
@@ -886,6 +994,8 @@ export default function ChatWindow({
                   msg={msg}
                   isLatestMyMessage={msg.id === latestMyMessageId}
                   isConnected={status === "connected"}
+                  isMobilePickerOpen={activeMobileReactionMsgId === msg.id}
+                  onToggleMobilePicker={setActiveMobileReactionMsgId}
                   onTriggerReply={handleTriggerReply}
                   onReactMessage={onReactMessage}
                   renderMessageText={renderMessageText}
