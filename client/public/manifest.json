@@ -1,0 +1,16 @@
+{
+  "name": "GhostChat — Anonymous Random Chat",
+  "short_name": "GhostChat",
+  "description": "Zero-storage anonymous random text chat with strangers worldwide.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#09090f",
+  "theme_color": "#09090f",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

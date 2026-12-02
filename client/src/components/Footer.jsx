@@ -1,0 +1,102 @@
+import React from "react";
+import { Link } from "react-router-dom";
+import { Ghost, ShieldCheck, Lock, Sparkles } from "lucide-react";
+
+export default function Footer() {
+  return (
+    <footer className="mt-12 w-full border-t border-white/10 bg-[#06060b]/90 backdrop-blur-xl">
+      <div className="max-w-5xl mx-auto px-4 py-8 sm:py-10">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-8 pb-8 border-b border-white/[0.07]">
+          {/* Column 1: Brand & Ephemeral Promise */}
+          <div className="space-y-3">
+            <Link to="/" className="inline-flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-accentPrimary to-accentSecondary flex items-center justify-center shadow-md shadow-accentPrimary/20 shrink-0">
+                <Ghost className="w-4 h-4 text-white" />
+              </div>
+              <span className="font-bold text-lg tracking-tight text-white">
+                Ghost<span className="text-accentPrimary">Chat</span>
+              </span>
+            </Link>
+            <p className="text-xs text-textMuted leading-relaxed max-w-xs">
+              Free anonymous random text chat without login. Meet strangers globally by interest or random match—zero chat logs, zero accounts, 100% ephemeral.
+            </p>
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/25 text-[11px] font-mono text-emerald-400">
+              <Lock className="w-3 h-3 shrink-0" />
+              <span>RAM-Only • Zero Database Active</span>
+            </div>
+          </div>
+
+          {/* Column 2: Platform */}
+          <div>
+            <h3 className="text-xs font-bold uppercase tracking-wider text-white mb-3">
+              Platform
+            </h3>
+            <ul className="space-y-2.5 text-xs text-textMuted">
+              <li>
+                <Link to="/" className="hover:text-white transition-colors">
+                  Start Anonymous Chat
+                </Link>
+              </li>
+              <li>
+                <Link to="/video" className="hover:text-white transition-colors">
+                  Video Chat (Coming Soon)
+                </Link>
+              </li>
+              <li>
+                <Link to="/about" className="hover:text-white transition-colors">
+                  About GhostChat
+                </Link>
+              </li>
+              <li>
+                <Link to="/guidelines" className="hover:text-white transition-colors">
+                  Community Safety Rules
+                </Link>
+              </li>
+              <li className="flex items-center gap-1.5 text-textMuted/80">
+                <Sparkles className="w-3 h-3 text-accentPrimary shrink-0" />
+                <span>18+ Adults Only Platform</span>
+              </li>
+            </ul>
+          </div>
+
+          {/* Column 3: Legal & Privacy */}
+          <div>
+            <h3 className="text-xs font-bold uppercase tracking-wider text-white mb-3">
+              Legal & Policies
+            </h3>
+            <ul className="space-y-2.5 text-xs text-textMuted">
+              <li>
+                <Link to="/privacy" className="hover:text-white transition-colors">
+                  Privacy Policy (Zero-Log)
+                </Link>
+              </li>
+              <li>
+                <Link to="/terms" className="hover:text-white transition-colors">
+                  Terms of Use & Disclaimer
+                </Link>
+              </li>
+              <li>
+                <Link to="/guidelines" className="hover:text-white transition-colors">
+                  Anti-Spam & Moderation Policy
+                </Link>
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        {/* Bottom Copyright & Disclaimer Bar */}
+        <div className="pt-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 text-[11px] text-textMuted leading-relaxed">
+          <div className="flex items-start sm:items-center gap-2">
+            <ShieldCheck className="w-4 h-4 text-accentPrimary shrink-0 mt-0.5 sm:mt-0" />
+            <span>
+              © {new Date().getFullYear()} GhostChat. All conversations are ephemeral and unstored.
+            </span>
+          </div>
+          <p className="text-textMuted/75 pl-6 sm:pl-0">
+            Users are solely responsible for their own interactions.
+          </p>
+        </div>
+      </div>
+    </footer>
+  );
+}
