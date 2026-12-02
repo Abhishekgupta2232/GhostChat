@@ -249,7 +249,6 @@ function InstagramMessageBubble({
         text: /^\|\|.+\|\|$/.test(msg.text) ? "🔒 Hidden spoiler" : msg.text
       });
     } else if (Math.abs(swipeOffset) < 6 && isConnected) {
-      // Ignore if user tapped an existing reaction pill or spoiler button
       if (e.target.closest("button")) {
         setSwipeOffset(0);
         touchStartX.current = null;
@@ -301,41 +300,6 @@ function InstagramMessageBubble({
         isMe ? "items-end" : "items-start"
       } ${hasReactions ? "mb-3.5" : "mb-1"}`}
     >
-      {/* Mobile Single-Tap Emoji Reaction Bar */}
-      {isConnected && isMobilePickerOpen && (
-        <div
-          onClick={(e) => e.stopPropagation()}
-          className={`sm:hidden mb-1.5 z-30 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-[#161628]/95 backdrop-blur-xl border border-accentPrimary/45 shadow-2xl shadow-black/70 animate-fadeIn ${
-            isMe ? "self-end" : "self-start"
-          }`}
-        >
-          {REACTION_EMOJIS.map((emoji) => {
-            const active = msg.reactions?.includes(emoji);
-            return (
-              <button
-                key={emoji}
-                type="button"
-                onClick={(e) => handleMobileEmojiSelect(e, emoji)}
-                className={`text-base leading-none p-1 rounded-full transition-transform active:scale-125 ${
-                  active ? "bg-accentPrimary/25 ring-1 ring-accentPrimary/60" : ""
-                }`}
-              >
-                {emoji}
-              </button>
-            );
-          })}
-          <span className="w-[1px] h-4 bg-white/15 mx-0.5" />
-          <button
-            type="button"
-            onClick={handleMobileReplySelect}
-            title="Reply"
-            className="p-1 text-textMuted hover:text-white active:scale-110 transition-transform"
-          >
-            <Reply className="w-4 h-4" />
-          </button>
-        </div>
-      )}
-
       {Math.abs(swipeOffset) > 12 && (
         <div
           className={`absolute top-1/2 -translate-y-1/2 flex items-center justify-center w-7 h-7 rounded-full bg-accentPrimary/20 border border-accentPrimary/40 text-accentPrimary ${
@@ -450,6 +414,43 @@ function InstagramMessageBubble({
           <StatusOrb3D seen={Boolean(msg.seen)} />
         </div>
       )}
+
+      {/* Mobile Single-Tap Emoji Reaction Bar (Opens BELOW the message bubble) */}
+      {isConnected && isMobilePickerOpen && (
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className={`sm:hidden ${
+            hasReactions ? "mt-3.5" : "mt-1.5"
+          } z-30 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-[#161628]/95 backdrop-blur-xl border border-accentPrimary/45 shadow-2xl shadow-black/70 ${
+            isMe ? "self-end" : "self-start"
+          }`}
+        >
+          {REACTION_EMOJIS.map((emoji) => {
+            const active = msg.reactions?.includes(emoji);
+            return (
+              <button
+                key={emoji}
+                type="button"
+                onClick={(e) => handleMobileEmojiSelect(e, emoji)}
+                className={`text-base leading-none p-1 rounded-full transition-transform active:scale-125 ${
+                  active ? "bg-accentPrimary/25 ring-1 ring-accentPrimary/60" : ""
+                }`}
+              >
+                {emoji}
+              </button>
+            );
+          })}
+          <span className="w-[1px] h-4 bg-white/15 mx-0.5" />
+          <button
+            type="button"
+            onClick={handleMobileReplySelect}
+            title="Reply"
+            className="p-1 text-textMuted hover:text-white active:scale-110 transition-transform"
+          >
+            <Reply className="w-4 h-4" />
+          </button>
+        </div>
+      )}
     </div>
   );
 }
@@ -512,7 +513,7 @@ export default function ChatWindow({
         behavior: "smooth"
       });
     }
-  }, [messages, partnerTyping, status]);
+  }, [messages, partnerTyping, status, activeMobileReactionMsgId]);
 
   useEffect(() => {
     setEscConfirm(false);
@@ -590,7 +591,6 @@ export default function ChatWindow({
       }
     };
 
-    // Mobile OS screenshot gestures (3-finger swipe / Power+Volume) briefly blur window while keeping page visible
     const handleWindowBlur = () => {
       if (status !== "connected") return;
       if (!document.hidden) {
