@@ -5,11 +5,21 @@ import { Ghost, ShieldCheck, Lock, Sparkles } from "lucide-react";
 export default function Footer() {
   const location = useLocation();
 
-  const handleScrollToSetup = () => {
-    window.scrollTo({
-      top: 0,
-      behavior: location.pathname === "/" ? "smooth" : "instant"
-    });
+  const handleScrollToSetupCard = () => {
+    const scrollToCard = () => {
+      const cardEl = document.getElementById("setup-card");
+      if (cardEl) {
+        cardEl.scrollIntoView({ behavior: "smooth", block: "center" });
+      } else {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+    };
+
+    if (location.pathname === "/") {
+      scrollToCard();
+    } else {
+      setTimeout(scrollToCard, 100);
+    }
   };
 
   return (
@@ -20,7 +30,7 @@ export default function Footer() {
           <div className="space-y-3">
             <Link
               to="/"
-              onClick={handleScrollToSetup}
+              onClick={handleScrollToSetupCard}
               className="inline-flex items-center gap-2.5"
             >
               <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-accentPrimary to-accentSecondary flex items-center justify-center shadow-md shadow-accentPrimary/20 shrink-0">
@@ -48,7 +58,7 @@ export default function Footer() {
               <li>
                 <Link
                   to="/"
-                  onClick={handleScrollToSetup}
+                  onClick={handleScrollToSetupCard}
                   className="hover:text-white transition-colors"
                 >
                   Start Anonymous Chat

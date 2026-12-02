@@ -12,8 +12,21 @@ export default function Navbar({ theme, setTheme, onlineCount }) {
   const [copied, setCopied] = useState(false);
   const location = useLocation();
 
-  const handleLogoScrollTop = () => {
-    window.scrollTo({ top: 0, behavior: location.pathname === "/" ? "smooth" : "instant" });
+  const handleScrollToSetupCard = () => {
+    const scrollToCard = () => {
+      const cardEl = document.getElementById("setup-card");
+      if (cardEl) {
+        cardEl.scrollIntoView({ behavior: "smooth", block: "center" });
+      } else {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+    };
+
+    if (location.pathname === "/") {
+      scrollToCard();
+    } else {
+      setTimeout(scrollToCard, 100);
+    }
   };
 
   const handleShareInvite = async () => {
@@ -48,7 +61,7 @@ export default function Navbar({ theme, setTheme, onlineCount }) {
         {/* Brand Logo & Text */}
         <Link
           to="/"
-          onClick={handleLogoScrollTop}
+          onClick={handleScrollToSetupCard}
           className="flex items-center gap-2 min-w-0 shrink cursor-pointer"
         >
           <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-gradient-to-br from-accentPrimary to-accentSecondary flex items-center justify-center shadow-lg shadow-accentPrimary/20 shrink-0">

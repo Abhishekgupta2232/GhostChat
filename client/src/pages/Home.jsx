@@ -745,19 +745,21 @@ export default function Home({ onChatStateChange }) {
         )}
 
         {/* Main Random / Interest Setup Card */}
-        <SetupCard
-          username={username}
-          setUsername={setUsername}
-          gender={gender}
-          setGender={setGender}
-          country={country}
-          setCountry={setCountry}
-          interests={interests}
-          setInterests={setInterests}
-          matchMode={matchMode}
-          setMatchMode={setMatchMode}
-          onStartClick={handleStartClick}
-        />
+        <div id="setup-card" className="scroll-mt-20">
+          <SetupCard
+            username={username}
+            setUsername={setUsername}
+            gender={gender}
+            setGender={setGender}
+            country={country}
+            setCountry={setCountry}
+            interests={interests}
+            setInterests={setInterests}
+            matchMode={matchMode}
+            setMatchMode={setMatchMode}
+            onStartClick={handleStartClick}
+          />
+        </div>
 
         {/* INVITE A FRIEND (PRIVATE GHOST ROOM) CARD */}
         <div className="max-w-2xl w-full mx-auto mt-5">
