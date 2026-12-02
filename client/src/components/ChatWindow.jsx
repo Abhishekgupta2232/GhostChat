@@ -497,6 +497,7 @@ export default function ChatWindow({
   const lastIcebreakerRef = useRef("");
   const lastScreenshotRef = useRef(0);
   const mobileBlurTimestampRef = useRef(0);
+  const mobileHiddenTimestampRef = useRef(0);
 
   let latestMyMessageId = null;
   for (let i = messages.length - 1; i >= 0; i--) {
@@ -566,13 +567,31 @@ export default function ChatWindow({
 
   useEffect(() => {
     const handleVisibility = () => {
-      if (status === "connected") {
-        socket.emit("tab_visibility", !document.hidden);
+      if (status !== "connected") return;
+      socket.emit("tab_visibility", !document.hidden);
+
+      // Mobile screenshot overlay / gesture flash detection
+      const isTouchDevice =
+        "ontouchstart" in window || navigator.maxTouchPoints > 0;
+      if (isTouchDevice) {
+        if (document.hidden) {
+          mobileHiddenTimestampRef.current = Date.now();
+        } else if (mobileHiddenTimestampRef.current > 0) {
+          const flashDuration = Date.now() - mobileHiddenTimestampRef.current;
+          mobileHiddenTimestampRef.current = 0;
+          if (flashDuration > 30 && flashDuration < 1400) {
+            const now = Date.now();
+            if (now - lastScreenshotRef.current > 2500) {
+              lastScreenshotRef.current = now;
+              onScreenshotDetected();
+            }
+          }
+        }
       }
     };
     document.addEventListener("visibilitychange", handleVisibility);
     return () => document.removeEventListener("visibilitychange", handleVisibility);
-  }, [status]);
+  }, [status, onScreenshotDetected]);
 
   // Desktop + Mobile Screenshot Detection
   useEffect(() => {
@@ -586,16 +605,18 @@ export default function ChatWindow({
 
     const handleKeyUp = (e) => {
       if (status !== "connected") return;
-      if (e.key === "PrintScreen") {
+      if (
+        e.key === "PrintScreen" ||
+        e.key === "Snapshot" ||
+        e.keyCode === 44
+      ) {
         triggerScreenshotAlert();
       }
     };
 
     const handleWindowBlur = () => {
       if (status !== "connected") return;
-      if (!document.hidden) {
-        mobileBlurTimestampRef.current = Date.now();
-      }
+      mobileBlurTimestampRef.current = Date.now();
     };
 
     const handleWindowFocus = () => {
@@ -606,9 +627,8 @@ export default function ChatWindow({
       if (
         isTouchDevice &&
         mobileBlurTimestampRef.current > 0 &&
-        elapsed > 80 &&
-        elapsed < 1800 &&
-        !document.hidden
+        elapsed > 30 &&
+        elapsed < 3500
       ) {
         triggerScreenshotAlert();
       }
@@ -659,6 +679,15 @@ export default function ChatWindow({
       window.removeEventListener("focus", handleWindowFocus);
     };
   }, [escConfirm, replyTo, status, showVanishInfo, onNextStranger, onScreenshotDetected]);
+
+  const handleManualScreenshotTrigger = () => {
+    if (status !== "connected") return;
+    const now = Date.now();
+    if (now - lastScreenshotRef.current > 2500) {
+      lastScreenshotRef.current = now;
+      onScreenshotDetected();
+    }
+  };
 
   const handleVanishButtonClick = () => {
     if (status !== "connected") return;
@@ -751,7 +780,7 @@ export default function ChatWindow({
 
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5 flex-wrap">
-                <span className="font-mono font-bold text-xs sm:text-base text-white truncate max-w-[115px] sm:max-w-[200px]">
+                <span className="font-mono font-bold text-xs sm:text-base text-white truncate max-w-[105px] sm:max-w-[200px]">
                   {partner.username}
                 </span>
 
@@ -771,7 +800,7 @@ export default function ChatWindow({
               <div className="flex items-center gap-2 text-[10px] sm:text-[11px] text-textMuted mt-0.5 truncate">
                 <span className="inline-flex items-center gap-1 shrink-0">
                   <PartnerFlag country={partner.country} />
-                  <span className="truncate max-w-[72px] sm:max-w-none">{partner.country?.name}</span>
+                  <span className="truncate max-w-[68px] sm:max-w-none">{partner.country?.name}</span>
                 </span>
 
                 <span className="inline-flex items-center gap-0.5 text-emerald-400 font-mono shrink-0">
@@ -801,23 +830,34 @@ export default function ChatWindow({
         {/* Right Action Buttons */}
         <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
           {partner && status === "connected" && (
-            <button
-              type="button"
-              onClick={handleVanishButtonClick}
-              title={
-                vanishMode
-                  ? "Vanish Mode ON (Click to turn off)"
-                  : "Turn on Vanish Mode (Keeps only last 3 seen messages)"
-              }
-              className={`flex items-center gap-1.5 p-1.5 sm:px-2.5 sm:py-2 rounded-xl border text-xs font-semibold transition-all ${
-                vanishMode
-                  ? "bg-accentPrimary/25 border-accentPrimary text-white shadow-md shadow-accentPrimary/25"
-                  : "bg-white/5 hover:bg-white/10 border-white/10 text-textMuted hover:text-white"
-              }`}
-            >
-              <Ghost className={`w-4 h-4 ${vanishMode ? "text-accentPrimary animate-bounce" : ""}`} />
-              <span className="hidden sm:inline">{vanishMode ? "Vanish ON" : "Vanish"}</span>
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={handleManualScreenshotTrigger}
+                title="Send Screenshot Taken Alert"
+                className="p-1.5 sm:p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-textMuted hover:text-rose-300 transition-colors"
+              >
+                <Camera className="w-4 h-4" />
+              </button>
+
+              <button
+                type="button"
+                onClick={handleVanishButtonClick}
+                title={
+                  vanishMode
+                    ? "Vanish Mode ON (Click to turn off)"
+                    : "Turn on Vanish Mode (Keeps only last 3 seen messages)"
+                }
+                className={`flex items-center gap-1.5 p-1.5 sm:px-2.5 sm:py-2 rounded-xl border text-xs font-semibold transition-all ${
+                  vanishMode
+                    ? "bg-accentPrimary/25 border-accentPrimary text-white shadow-md shadow-accentPrimary/25"
+                    : "bg-white/5 hover:bg-white/10 border-white/10 text-textMuted hover:text-white"
+                }`}
+              >
+                <Ghost className={`w-4 h-4 ${vanishMode ? "text-accentPrimary animate-bounce" : ""}`} />
+                <span className="hidden sm:inline">{vanishMode ? "Vanish ON" : "Vanish"}</span>
+              </button>
+            </>
           )}
 
           {partner && !isPrivateChat && (
