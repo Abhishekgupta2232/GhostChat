@@ -151,11 +151,11 @@ export default function Home({ onChatStateChange }) {
 
   // Invite a Friend State (Host & Guest)
   const [inviteCode, setInviteCode] = useState("");
-  const [waitingGuest, setWaitingGuest] = useState(null); // { id, username, gender, country }
+  const [waitingGuest, setWaitingGuest] = useState(null);
   const [inviteCopied, setInviteCopied] = useState(false);
   const [showQrBox, setShowQrBox] = useState(false);
   const [incomingRoomCode, setIncomingRoomCode] = useState("");
-  const [guestLobbyInfo, setGuestLobbyInfo] = useState(null); // { code, hostUsername }
+  const [guestLobbyInfo, setGuestLobbyInfo] = useState(null);
   const [inviteError, setInviteError] = useState("");
   const [isPrivateChat, setIsPrivateChat] = useState(false);
 
@@ -243,12 +243,11 @@ export default function Home({ onChatStateChange }) {
       ) {
         if (!socket.connected) {
           socket.connect();
-        } else {
-          socket.emit("rebind_session", {
-            sessionToken: sessionTokenRef.current,
-            roomId: activeRoomIdRef.current
-          });
         }
+        socket.emit("rebind_session", {
+          sessionToken: sessionTokenRef.current,
+          roomId: activeRoomIdRef.current
+        });
       }
     };
 
@@ -287,7 +286,11 @@ export default function Home({ onChatStateChange }) {
         .map((m) => m.id);
 
       if (unseenIncoming.length > 0) {
-        socket.emit("mark_seen", unseenIncoming);
+        socket.emit("mark_seen", {
+          messageIds: unseenIncoming,
+          sessionToken: sessionTokenRef.current,
+          roomId: activeRoomIdRef.current
+        });
         setMessages((prev) => {
           const updated = prev.map((m) =>
             unseenIncoming.includes(m.id) ? { ...m, seen: true } : m
@@ -312,7 +315,6 @@ export default function Home({ onChatStateChange }) {
       setUsername(newName);
     };
 
-    // Invite Room Listeners
     const onInviteRoomCreated = ({ code }) => {
       setInviteCode(code);
       setWaitingGuest(null);
@@ -345,7 +347,6 @@ export default function Home({ onChatStateChange }) {
       setGuestLobbyInfo(null);
     };
 
-    // Matchmaking & Chat Listeners
     const onSearching = () => {
       activeRoomIdRef.current = null;
       sessionTokenRef.current = null;
@@ -564,7 +565,6 @@ export default function Home({ onChatStateChange }) {
     }
   };
 
-  // Host Invite Room Handlers
   const handleCreateInvite = () => {
     socket.emit("create_invite_room", { username, gender, country });
   };
@@ -626,13 +626,19 @@ export default function Home({ onChatStateChange }) {
       id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       text,
       replyTo,
-      vanish: vanishMode
+      vanish: vanishMode,
+      sessionToken: sessionTokenRef.current,
+      roomId: activeRoomIdRef.current
     });
   };
 
   const handleToggleVanishMode = (nextState) => {
     setVanishMode(nextState);
-    socket.emit("toggle_vanish_mode", nextState);
+    socket.emit("toggle_vanish_mode", {
+      enabled: nextState,
+      sessionToken: sessionTokenRef.current,
+      roomId: activeRoomIdRef.current
+    });
     if (!nextState) {
       setMessages((prev) => prev.filter((m) => !m.vanish));
     }
@@ -646,7 +652,10 @@ export default function Home({ onChatStateChange }) {
 
   const handleScreenshotDetected = useCallback(() => {
     if (chatStatus !== "connected") return;
-    socket.emit("screenshot_taken");
+    socket.emit("screenshot_taken", {
+      sessionToken: sessionTokenRef.current,
+      roomId: activeRoomIdRef.current
+    });
     pushSystemEvent("📸 You took a screenshot of the chat!", "alert");
   }, [chatStatus, pushSystemEvent]);
 
@@ -658,13 +667,20 @@ export default function Home({ onChatStateChange }) {
           : m
       )
     );
-    socket.emit("react_message", { messageId, emoji });
+    socket.emit("react_message", {
+      messageId,
+      emoji,
+      sessionToken: sessionTokenRef.current,
+      roomId: activeRoomIdRef.current
+    });
   };
 
   const handleNextStranger = useCallback(() => {
+    const token = sessionTokenRef.current;
+    const roomId = activeRoomIdRef.current;
     activeRoomIdRef.current = null;
     sessionTokenRef.current = null;
-    socket.emit("leave_chat");
+    socket.emit("leave_chat", { sessionToken: token, roomId });
     beginMatchmaking();
   }, [beginMatchmaking]);
 
@@ -678,16 +694,20 @@ export default function Home({ onChatStateChange }) {
       setBlockedIds(updated);
       sessionStorage.setItem("ghostchat_blocked", JSON.stringify(updated));
     }
+    const token = sessionTokenRef.current;
+    const roomId = activeRoomIdRef.current;
     activeRoomIdRef.current = null;
     sessionTokenRef.current = null;
-    socket.emit("leave_chat", { reported: true });
+    socket.emit("leave_chat", { reported: true, sessionToken: token, roomId });
     beginMatchmaking();
   };
 
   const handleLeaveToHome = () => {
+    const token = sessionTokenRef.current;
+    const roomId = activeRoomIdRef.current;
     activeRoomIdRef.current = null;
     sessionTokenRef.current = null;
-    socket.emit("leave_chat");
+    socket.emit("leave_chat", { sessionToken: token, roomId });
     socket.emit("cancel_search");
     setMessages([]);
     setPartner(null);
@@ -732,7 +752,6 @@ export default function Home({ onChatStateChange }) {
   return (
     <div className="flex-1 flex flex-col justify-between">
       <section className="my-auto py-3">
-        {/* GUEST INVITE LOBBY BANNER (Shown when someone opens ?room=CODE link) */}
         {(incomingRoomCode || guestLobbyInfo) && (
           <div className="max-w-2xl w-full mx-auto mb-5 glass-panel rounded-3xl p-5 sm:p-6 border border-accentSecondary/50 shadow-xl shadow-accentSecondary/10">
             {guestLobbyInfo ? (
@@ -808,7 +827,6 @@ export default function Home({ onChatStateChange }) {
           </div>
         )}
 
-        {/* Main Random / Interest Setup Card */}
         <div id="setup-card" className="scroll-mt-20">
           <SetupCard
             username={username}
@@ -825,7 +843,6 @@ export default function Home({ onChatStateChange }) {
           />
         </div>
 
-        {/* INVITE A FRIEND (PRIVATE GHOST ROOM) CARD */}
         <div className="max-w-2xl w-full mx-auto mt-5">
           <div className="glass-panel rounded-3xl p-5 sm:p-6 border border-white/10 hover:border-accentPrimary/40 transition-all">
             {!inviteCode ? (
@@ -860,7 +877,6 @@ export default function Home({ onChatStateChange }) {
               </div>
             ) : (
               <div className="space-y-4">
-                {/* Header Row */}
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <span className="w-2.5 h-2.5 rounded-full bg-accentPrimary animate-ping" />
@@ -878,7 +894,6 @@ export default function Home({ onChatStateChange }) {
                   </button>
                 </div>
 
-                {/* Live Friend Status Box */}
                 {waitingGuest ? (
                   <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/40 flex flex-col sm:flex-row items-center justify-between gap-3 text-center sm:text-left">
                     <div>
@@ -909,7 +924,6 @@ export default function Home({ onChatStateChange }) {
                   </div>
                 )}
 
-                {/* Copyable Link + Share + Toggle QR */}
                 <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
                   <div className="flex-1 min-w-0 bg-[#0c0c16] border border-white/10 rounded-xl px-3.5 py-2.5 text-xs font-mono text-slate-300 truncate select-all">
                     {inviteShareUrl}
@@ -958,7 +972,6 @@ export default function Home({ onChatStateChange }) {
                   </div>
                 </div>
 
-                {/* Scannable QR Code Box */}
                 {showQrBox && (
                   <div className="pt-2 flex flex-col items-center justify-center text-center">
                     <div className="p-3 rounded-2xl bg-white shadow-xl">
@@ -980,7 +993,6 @@ export default function Home({ onChatStateChange }) {
           </div>
         </div>
 
-        {/* Upcoming Phase 2: Video Chat Coming Soon Teaser Card */}
         <div className="max-w-2xl w-full mx-auto mt-5">
           <Link
             to="/video"
@@ -1020,7 +1032,6 @@ export default function Home({ onChatStateChange }) {
       </div>
 
       <section className="max-w-4xl w-full mx-auto mt-12 mb-8 space-y-14">
-        {/* How GhostChat Works (3-Step Guide) */}
         <div>
           <div className="text-center mb-8">
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-accentSecondary/10 border border-accentSecondary/25 text-xs font-semibold uppercase tracking-widest text-accentSecondary">
@@ -1055,7 +1066,6 @@ export default function Home({ onChatStateChange }) {
           </div>
         </div>
 
-        {/* Platform Features Grid */}
         <div>
           <div className="text-center mb-8">
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-accentPrimary/10 border border-accentPrimary/25 text-xs font-semibold uppercase tracking-widest text-accentPrimary">
@@ -1098,7 +1108,6 @@ export default function Home({ onChatStateChange }) {
           </div>
         </div>
 
-        {/* Zero-Log Architecture & Safety Overview */}
         <div className="glass-panel rounded-3xl p-6 sm:p-8 border border-white/10 space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
@@ -1152,7 +1161,6 @@ export default function Home({ onChatStateChange }) {
           </div>
         </div>
 
-        {/* Frequently Asked Questions */}
         <div className="max-w-3xl mx-auto">
           <div className="text-center mb-6">
             <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-widest text-accentSecondary">

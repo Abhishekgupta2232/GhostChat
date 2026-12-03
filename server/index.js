@@ -88,7 +88,6 @@ function broadcastOnlineCount() {
   io.emit("online_count", count);
 }
 
-// Unified helper to lookup either random matchmaking room or private invite room
 function getAnyActiveRoom(socketId) {
   return getRoomInfo(socketId) || privateRooms.get(socketId) || null;
 }
@@ -108,9 +107,56 @@ function rebindPrivateSocket(oldSocketId, newSocketId) {
   return info;
 }
 
+// Auto-rebind helper: heals race conditions when a mobile client sends an event right after reconnecting
+function performRebind(socket, sessionToken, roomId) {
+  if (!sessionToken) return null;
+  const session = activeSessions.get(sessionToken);
+  if (!session) return null;
+  if (roomId && session.roomId !== roomId) return null;
+
+  if (session.timer) {
+    clearTimeout(session.timer);
+    session.timer = null;
+  }
+
+  const oldSocketId = session.socketId;
+  if (oldSocketId !== socket.id) {
+    socketToToken.delete(oldSocketId);
+    socketToToken.set(socket.id, sessionToken);
+    session.socketId = socket.id;
+
+    const roomInfo = session.isPrivate
+      ? rebindPrivateSocket(oldSocketId, socket.id)
+      : rebindRandomSocket(oldSocketId, socket.id);
+
+    if (!roomInfo) {
+      activeSessions.delete(sessionToken);
+      socketToToken.delete(socket.id);
+      return null;
+    }
+
+    socket.join(roomInfo.roomId);
+    releaseUsernameBySocket(oldSocketId);
+    clearRateLimit(oldSocketId);
+    io.to(roomInfo.partnerId).emit("partner_tab_visibility", true);
+    return roomInfo;
+  }
+
+  return getAnyActiveRoom(socket.id);
+}
+
+// Resolve room either directly by socket.id OR auto-heal using sessionToken
+function resolveActiveRoom(socket, sessionToken = null, roomId = null) {
+  const direct = getAnyActiveRoom(socket.id);
+  if (direct) return direct;
+  if (sessionToken) {
+    return performRebind(socket, sessionToken, roomId);
+  }
+  return null;
+}
+
 // Clean up any private invite room owned or joined by a socket
 function cleanupInviteState(socketId, notifyPartner = true) {
-  // 1. Check active private chat room
   const activePriv = privateRooms.get(socketId);
   if (activePriv) {
     privateRooms.delete(socketId);
@@ -124,7 +170,6 @@ function cleanupInviteState(socketId, notifyPartner = true) {
     }
   }
 
-  // 2. Check pending invite rooms
   for (const [code, room] of inviteRooms.entries()) {
     if (room.hostId === socketId) {
       if (room.guestId && notifyPartner) {
@@ -162,55 +207,16 @@ io.on("connection", (socket) => {
   socket.emit("assigned_username", initialUsername);
   broadcastOnlineCount();
 
-  // Rebind mobile browser after OS background socket suspension
+  // Explicit mobile session rebind on app switch return
   socket.on("rebind_session", ({ sessionToken, roomId } = {}) => {
-    if (!sessionToken || !roomId) {
+    const roomInfo = performRebind(socket, sessionToken, roomId);
+    if (!roomInfo) {
       socket.emit("partner_disconnected", {
         reason: "Connection timed out while you were away."
       });
       return;
     }
-
-    const session = activeSessions.get(sessionToken);
-    if (!session || session.roomId !== roomId) {
-      socket.emit("partner_disconnected", {
-        reason: "Connection timed out while you were away."
-      });
-      return;
-    }
-
-    // Cancel pending grace-period disconnect timer
-    if (session.timer) {
-      clearTimeout(session.timer);
-      session.timer = null;
-    }
-
-    const oldSocketId = session.socketId;
-    if (oldSocketId !== socket.id) {
-      socketToToken.delete(oldSocketId);
-      socketToToken.set(socket.id, sessionToken);
-      session.socketId = socket.id;
-
-      const roomInfo = session.isPrivate
-        ? rebindPrivateSocket(oldSocketId, socket.id)
-        : rebindRandomSocket(oldSocketId, socket.id);
-
-      if (!roomInfo) {
-        activeSessions.delete(sessionToken);
-        socketToToken.delete(socket.id);
-        socket.emit("partner_disconnected", {
-          reason: "Connection timed out while you were away."
-        });
-        return;
-      }
-
-      socket.join(roomInfo.roomId);
-      releaseUsernameBySocket(oldSocketId);
-      clearRateLimit(oldSocketId);
-      io.to(roomInfo.partnerId).emit("partner_tab_visibility", true);
-    }
-
-    socket.emit("session_rebound", { roomId: session.roomId });
+    socket.emit("session_rebound", { roomId: roomInfo.roomId });
   });
 
   socket.on("request_new_username", () => {
@@ -500,7 +506,7 @@ io.on("connection", (socket) => {
   // ==========================================
 
   socket.on("send_message", (data) => {
-    const roomInfo = getAnyActiveRoom(socket.id);
+    const roomInfo = resolveActiveRoom(socket, data?.sessionToken, data?.roomId);
     if (!roomInfo) {
       socket.emit("partner_disconnected", {
         reason: "Session expired while away. Find a new stranger!"
@@ -538,26 +544,28 @@ io.on("connection", (socket) => {
     socket.emit("message_sent", messagePacket);
   });
 
-  socket.on("mark_seen", (messageIds) => {
-    const roomInfo = getAnyActiveRoom(socket.id);
+  socket.on("mark_seen", (payload) => {
+    const messageIds = Array.isArray(payload) ? payload : payload?.messageIds;
+    const roomInfo = resolveActiveRoom(socket, payload?.sessionToken, payload?.roomId);
     if (!roomInfo || !Array.isArray(messageIds) || !messageIds.length) return;
     io.to(roomInfo.partnerId).emit("messages_seen", messageIds);
   });
 
-  socket.on("toggle_vanish_mode", (enabled) => {
-    const roomInfo = getAnyActiveRoom(socket.id);
+  socket.on("toggle_vanish_mode", (payload) => {
+    const enabled = typeof payload === "boolean" ? payload : payload?.enabled;
+    const roomInfo = resolveActiveRoom(socket, payload?.sessionToken, payload?.roomId);
     if (!roomInfo) return;
     io.to(roomInfo.partnerId).emit("vanish_mode_changed", Boolean(enabled));
   });
 
-  socket.on("screenshot_taken", () => {
-    const roomInfo = getAnyActiveRoom(socket.id);
+  socket.on("screenshot_taken", (payload) => {
+    const roomInfo = resolveActiveRoom(socket, payload?.sessionToken, payload?.roomId);
     if (!roomInfo) return;
     io.to(roomInfo.partnerId).emit("partner_screenshot");
   });
 
-  socket.on("react_message", ({ messageId, emoji }) => {
-    const roomInfo = getAnyActiveRoom(socket.id);
+  socket.on("react_message", ({ messageId, emoji, sessionToken, roomId }) => {
+    const roomInfo = resolveActiveRoom(socket, sessionToken, roomId);
     if (!roomInfo || !messageId || !emoji) return;
 
     io.to(roomInfo.partnerId).emit("message_reacted", {
@@ -567,19 +575,22 @@ io.on("connection", (socket) => {
     });
   });
 
-  socket.on("typing", (isTyping) => {
-    const roomInfo = getAnyActiveRoom(socket.id);
+  socket.on("typing", (payload) => {
+    const isTyping = typeof payload === "boolean" ? payload : payload?.isTyping;
+    const roomInfo = resolveActiveRoom(socket, payload?.sessionToken, payload?.roomId);
     if (!roomInfo) return;
     io.to(roomInfo.partnerId).emit("partner_typing", Boolean(isTyping));
   });
 
-  socket.on("tab_visibility", (isVisible) => {
-    const roomInfo = getAnyActiveRoom(socket.id);
+  socket.on("tab_visibility", (payload) => {
+    const isVisible = typeof payload === "boolean" ? payload : payload?.isVisible;
+    const roomInfo = resolveActiveRoom(socket, payload?.sessionToken, payload?.roomId);
     if (!roomInfo) return;
     io.to(roomInfo.partnerId).emit("partner_tab_visibility", Boolean(isVisible));
   });
 
-  socket.on("leave_chat", ({ reported = false } = {}) => {
+  socket.on("leave_chat", ({ reported = false, sessionToken, roomId } = {}) => {
+    resolveActiveRoom(socket, sessionToken, roomId);
     clearSessionBySocket(socket.id);
     cleanupInviteState(socket.id, true);
     const prev = leaveRoom(socket.id);
@@ -599,7 +610,6 @@ io.on("connection", (socket) => {
     const session = token ? activeSessions.get(token) : null;
     const activeRoom = getAnyActiveRoom(socket.id);
 
-    // If user is in an active chat, give 2.5 minutes grace period for mobile app switching
     if (session && activeRoom) {
       io.to(activeRoom.partnerId).emit("partner_tab_visibility", false);
       session.timer = setTimeout(() => {
