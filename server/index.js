@@ -1,5 +1,6 @@
 const express = require("express");
 const http = require("http");
+const crypto = require("crypto");
 const { Server } = require("socket.io");
 const cors = require("cors");
 
@@ -15,6 +16,7 @@ const {
   removeFromQueue,
   fallbackToRandom,
   getRoomInfo,
+  rebindRandomSocket,
   incrementMsgCount,
   leaveRoom
 } = require("./matchmaking");
@@ -43,7 +45,6 @@ const io = new Server(server, {
     origin: "*",
     methods: ["GET", "POST"]
   },
-  // 2.5 minutes (150,000 ms) timeout so switching apps/notifications on mobile doesn't drop chat
   pingTimeout: 150000,
   pingInterval: 25000
 });
@@ -53,6 +54,34 @@ const inviteRooms = new Map();
 
 // Active private room mapping: socketId -> { roomId, partnerId, msgCount }
 const privateRooms = new Map();
+
+// Ephemeral reconnection sessions: sessionToken -> { socketId, roomId, isPrivate, timer }
+const activeSessions = new Map();
+const socketToToken = new Map();
+
+const RECONNECT_GRACE_MS = 150000; // 2.5 minutes grace period for mobile OS background suspension
+
+function createSessionForSocket(socketId, roomId, isPrivate = false) {
+  clearSessionBySocket(socketId);
+  const token = crypto.randomBytes(16).toString("hex");
+  activeSessions.set(token, {
+    socketId,
+    roomId,
+    isPrivate,
+    timer: null
+  });
+  socketToToken.set(socketId, token);
+  return token;
+}
+
+function clearSessionBySocket(socketId) {
+  const token = socketToToken.get(socketId);
+  if (!token) return;
+  const session = activeSessions.get(token);
+  if (session?.timer) clearTimeout(session.timer);
+  activeSessions.delete(token);
+  socketToToken.delete(socketId);
+}
 
 function broadcastOnlineCount() {
   const count = io.engine.clientsCount;
@@ -64,6 +93,21 @@ function getAnyActiveRoom(socketId) {
   return getRoomInfo(socketId) || privateRooms.get(socketId) || null;
 }
 
+function rebindPrivateSocket(oldSocketId, newSocketId) {
+  const info = privateRooms.get(oldSocketId);
+  if (!info) return null;
+
+  privateRooms.delete(oldSocketId);
+  privateRooms.set(newSocketId, info);
+
+  const partnerInfo = privateRooms.get(info.partnerId);
+  if (partnerInfo && partnerInfo.partnerId === oldSocketId) {
+    partnerInfo.partnerId = newSocketId;
+  }
+
+  return info;
+}
+
 // Clean up any private invite room owned or joined by a socket
 function cleanupInviteState(socketId, notifyPartner = true) {
   // 1. Check active private chat room
@@ -71,6 +115,8 @@ function cleanupInviteState(socketId, notifyPartner = true) {
   if (activePriv) {
     privateRooms.delete(socketId);
     privateRooms.delete(activePriv.partnerId);
+    clearSessionBySocket(socketId);
+    clearSessionBySocket(activePriv.partnerId);
     if (notifyPartner) {
       io.to(activePriv.partnerId).emit("partner_disconnected", {
         reason: "Your friend left the private chat."
@@ -97,20 +143,74 @@ function cleanupInviteState(socketId, notifyPartner = true) {
   }
 }
 
+function finalizeDisconnect(socketId) {
+  clearSessionBySocket(socketId);
+  cleanupInviteState(socketId, true);
+  const prev = leaveRoom(socketId);
+  if (prev) {
+    clearSessionBySocket(prev.partnerId);
+    io.to(prev.partnerId).emit("partner_disconnected", {
+      reason: "Stranger disconnected."
+    });
+  }
+  releaseUsernameBySocket(socketId);
+  clearRateLimit(socketId);
+}
+
 io.on("connection", (socket) => {
   const initialUsername = generateUniqueUsername(socket.id);
   socket.emit("assigned_username", initialUsername);
   broadcastOnlineCount();
 
-  // Verify whether client's active room is still alive after returning from background
-  socket.on("verify_room", ({ roomId } = {}) => {
-    if (!roomId) return;
-    const activeRoom = getAnyActiveRoom(socket.id);
-    if (!activeRoom || activeRoom.roomId !== roomId) {
+  // Rebind mobile browser after OS background socket suspension
+  socket.on("rebind_session", ({ sessionToken, roomId } = {}) => {
+    if (!sessionToken || !roomId) {
       socket.emit("partner_disconnected", {
         reason: "Connection timed out while you were away."
       });
+      return;
     }
+
+    const session = activeSessions.get(sessionToken);
+    if (!session || session.roomId !== roomId) {
+      socket.emit("partner_disconnected", {
+        reason: "Connection timed out while you were away."
+      });
+      return;
+    }
+
+    // Cancel pending grace-period disconnect timer
+    if (session.timer) {
+      clearTimeout(session.timer);
+      session.timer = null;
+    }
+
+    const oldSocketId = session.socketId;
+    if (oldSocketId !== socket.id) {
+      socketToToken.delete(oldSocketId);
+      socketToToken.set(socket.id, sessionToken);
+      session.socketId = socket.id;
+
+      const roomInfo = session.isPrivate
+        ? rebindPrivateSocket(oldSocketId, socket.id)
+        : rebindRandomSocket(oldSocketId, socket.id);
+
+      if (!roomInfo) {
+        activeSessions.delete(sessionToken);
+        socketToToken.delete(socket.id);
+        socket.emit("partner_disconnected", {
+          reason: "Connection timed out while you were away."
+        });
+        return;
+      }
+
+      socket.join(roomInfo.roomId);
+      releaseUsernameBySocket(oldSocketId);
+      clearRateLimit(oldSocketId);
+      io.to(roomInfo.partnerId).emit("partner_tab_visibility", true);
+    }
+
+    socket.emit("session_rebound", { roomId: session.roomId });
   });
 
   socket.on("request_new_username", () => {
@@ -131,7 +231,6 @@ io.on("connection", (socket) => {
   // PRIVATE INVITE ROOM EVENTS
   // ==========================================
 
-  // 1. Host creates a private invite code
   socket.on("create_invite_room", (profile) => {
     cleanupInviteState(socket.id, true);
 
@@ -157,7 +256,6 @@ io.on("connection", (socket) => {
     socket.emit("invite_room_created", { code });
   });
 
-  // 2. Host cancels the invite room
   socket.on("cancel_invite_room", (code) => {
     const room = inviteRooms.get(code);
     if (room && room.hostId === socket.id) {
@@ -170,7 +268,6 @@ io.on("connection", (socket) => {
     }
   });
 
-  // 3. Guest opens invite link and enters waiting lobby
   socket.on("join_invite_room", ({ code, profile }) => {
     const cleanCode = String(code || "").trim().toUpperCase();
     const room = inviteRooms.get(cleanCode);
@@ -205,20 +302,17 @@ io.on("connection", (socket) => {
       country: profile?.country || { code: "UN", name: "Anonymous", flag: "🌍" }
     };
 
-    // Tell guest they are waiting for host to click "Start Chat"
     socket.emit("invite_waiting_for_host", {
       code: cleanCode,
       hostUsername: room.hostProfile.username
     });
 
-    // Notify host immediately on their Home card!
     io.to(room.hostId).emit("invite_guest_joined", {
       code: cleanCode,
       guest: room.guestProfile
     });
   });
 
-  // 4. Host clicks "Start Chat" when friend is waiting
   socket.on("start_invite_chat", ({ code, hostProfile }) => {
     const cleanCode = String(code || "").trim().toUpperCase();
     const room = inviteRooms.get(cleanCode);
@@ -237,7 +331,6 @@ io.on("connection", (socket) => {
       return;
     }
 
-    // Update latest host username/gender/country if modified before clicking Start
     const claim = claimUsername(hostProfile?.username, socket.id);
     const updatedHost = {
       id: socket.id,
@@ -261,11 +354,14 @@ io.on("connection", (socket) => {
       msgCount: 0
     });
 
+    const hostToken = createSessionForSocket(room.hostId, roomId, true);
+    const guestToken = createSessionForSocket(room.guestId, roomId, true);
+
     inviteRooms.delete(cleanCode);
 
-    // Launch ChatWindow simultaneously for both friends!
     hostSocket.emit("match_found", {
       roomId,
+      sessionToken: hostToken,
       isPrivateInvite: true,
       sharedInterests: ["Private Invite"],
       partner: room.guestProfile
@@ -273,6 +369,7 @@ io.on("connection", (socket) => {
 
     guestSocket.emit("match_found", {
       roomId,
+      sessionToken: guestToken,
       isPrivateInvite: true,
       sharedInterests: ["Private Invite"],
       partner: updatedHost
@@ -284,9 +381,11 @@ io.on("connection", (socket) => {
   // ==========================================
 
   socket.on("find_match", (payload) => {
+    clearSessionBySocket(socket.id);
     cleanupInviteState(socket.id, true);
     const prev = leaveRoom(socket.id);
     if (prev) {
+      clearSessionBySocket(prev.partnerId);
       socket.leave(prev.roomId);
       io.to(prev.partnerId).emit("partner_disconnected", {
         reason: "Stranger left the chat."
@@ -318,8 +417,12 @@ io.on("connection", (socket) => {
         socketA.join(result.roomId);
         socketB.join(result.roomId);
 
+        const tokenA = createSessionForSocket(result.userA.socketId, result.roomId, false);
+        const tokenB = createSessionForSocket(result.userB.socketId, result.roomId, false);
+
         socketA.emit("match_found", {
           roomId: result.roomId,
+          sessionToken: tokenA,
           sharedInterests: result.sharedInterests,
           partner: {
             id: result.userB.socketId,
@@ -331,6 +434,7 @@ io.on("connection", (socket) => {
 
         socketB.emit("match_found", {
           roomId: result.roomId,
+          sessionToken: tokenB,
           sharedInterests: result.sharedInterests,
           partner: {
             id: result.userA.socketId,
@@ -355,8 +459,12 @@ io.on("connection", (socket) => {
         socketA.join(result.roomId);
         socketB.join(result.roomId);
 
+        const tokenA = createSessionForSocket(result.userA.socketId, result.roomId, false);
+        const tokenB = createSessionForSocket(result.userB.socketId, result.roomId, false);
+
         socketA.emit("match_found", {
           roomId: result.roomId,
+          sessionToken: tokenA,
           sharedInterests: result.sharedInterests,
           partner: {
             id: result.userB.socketId,
@@ -368,6 +476,7 @@ io.on("connection", (socket) => {
 
         socketB.emit("match_found", {
           roomId: result.roomId,
+          sessionToken: tokenB,
           sharedInterests: result.sharedInterests,
           partner: {
             id: result.userA.socketId,
@@ -382,6 +491,7 @@ io.on("connection", (socket) => {
 
   socket.on("cancel_search", () => {
     removeFromQueue(socket.id);
+    clearSessionBySocket(socket.id);
     cleanupInviteState(socket.id, true);
   });
 
@@ -470,9 +580,11 @@ io.on("connection", (socket) => {
   });
 
   socket.on("leave_chat", ({ reported = false } = {}) => {
+    clearSessionBySocket(socket.id);
     cleanupInviteState(socket.id, true);
     const prev = leaveRoom(socket.id);
     if (prev) {
+      clearSessionBySocket(prev.partnerId);
       socket.leave(prev.roomId);
       io.to(prev.partnerId).emit("partner_disconnected", {
         reason: reported
@@ -483,15 +595,21 @@ io.on("connection", (socket) => {
   });
 
   socket.on("disconnect", () => {
-    cleanupInviteState(socket.id, true);
-    const prev = leaveRoom(socket.id);
-    if (prev) {
-      io.to(prev.partnerId).emit("partner_disconnected", {
-        reason: "Stranger disconnected."
-      });
+    const token = socketToToken.get(socket.id);
+    const session = token ? activeSessions.get(token) : null;
+    const activeRoom = getAnyActiveRoom(socket.id);
+
+    // If user is in an active chat, give 2.5 minutes grace period for mobile app switching
+    if (session && activeRoom) {
+      io.to(activeRoom.partnerId).emit("partner_tab_visibility", false);
+      session.timer = setTimeout(() => {
+        finalizeDisconnect(session.socketId);
+        broadcastOnlineCount();
+      }, RECONNECT_GRACE_MS);
+    } else {
+      finalizeDisconnect(socket.id);
     }
-    releaseUsernameBySocket(socket.id);
-    clearRateLimit(socket.id);
+
     broadcastOnlineCount();
   });
 });

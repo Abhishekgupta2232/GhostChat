@@ -116,6 +116,22 @@ function getRoomInfo(socketId) {
   return activeRooms.get(socketId) || null;
 }
 
+// Rebind an active random room from a dropped mobile socketId to a reconnected socketId
+function rebindRandomSocket(oldSocketId, newSocketId) {
+  const info = activeRooms.get(oldSocketId);
+  if (!info) return null;
+
+  activeRooms.delete(oldSocketId);
+  activeRooms.set(newSocketId, info);
+
+  const partnerInfo = activeRooms.get(info.partnerId);
+  if (partnerInfo && partnerInfo.partnerId === oldSocketId) {
+    partnerInfo.partnerId = newSocketId;
+  }
+
+  return info;
+}
+
 function incrementMsgCount(socketId) {
   const info = activeRooms.get(socketId);
   if (info) {
@@ -144,6 +160,7 @@ module.exports = {
   removeFromQueue,
   fallbackToRandom,
   getRoomInfo,
+  rebindRandomSocket,
   incrementMsgCount,
   leaveRoom
 };
