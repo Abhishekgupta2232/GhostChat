@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { Link } from "react-router-dom";
 import {
   Zap,
@@ -170,6 +170,8 @@ export default function Home({ onChatStateChange }) {
   const [endReason, setEndReason] = useState("");
   const [vanishMode, setVanishMode] = useState(false);
 
+  const activeRoomIdRef = useRef(null);
+
   const [blockedIds, setBlockedIds] = useState(() => {
     try {
       return JSON.parse(sessionStorage.getItem("ghostchat_blocked") || "[]");
@@ -228,6 +230,35 @@ export default function Home({ onChatStateChange }) {
 
     return msgList.filter((m) => !idsToDrop.has(m.id));
   }, []);
+
+  // Verify room alive when returning from background app/notification or on socket reconnect
+  useEffect(() => {
+    const verifyActiveRoom = () => {
+      if (document.hidden) return;
+      if (chatStatus === "connected" && activeRoomIdRef.current) {
+        if (!socket.connected) {
+          socket.connect();
+        }
+        socket.emit("verify_room", { roomId: activeRoomIdRef.current });
+      }
+    };
+
+    const handleSocketConnect = () => {
+      if (chatStatus === "connected" && activeRoomIdRef.current) {
+        socket.emit("verify_room", { roomId: activeRoomIdRef.current });
+      }
+    };
+
+    document.addEventListener("visibilitychange", verifyActiveRoom);
+    window.addEventListener("focus", verifyActiveRoom);
+    socket.on("connect", handleSocketConnect);
+
+    return () => {
+      document.removeEventListener("visibilitychange", verifyActiveRoom);
+      window.removeEventListener("focus", verifyActiveRoom);
+      socket.off("connect", handleSocketConnect);
+    };
+  }, [chatStatus]);
 
   useEffect(() => {
     if (chatStatus !== "connected") return;
@@ -300,6 +331,7 @@ export default function Home({ onChatStateChange }) {
 
     // Matchmaking & Chat Listeners
     const onSearching = () => {
+      activeRoomIdRef.current = null;
       setChatStatus("searching");
       setIsPrivateChat(false);
       setPartner(null);
@@ -314,6 +346,7 @@ export default function Home({ onChatStateChange }) {
 
     const onMatchFound = (data) => {
       window.scrollTo({ top: 0, behavior: "instant" });
+      activeRoomIdRef.current = data.roomId || null;
       setView("chat");
       setPartner(data.partner);
       setIsPrivateChat(Boolean(data.isPrivateInvite));
@@ -404,6 +437,7 @@ export default function Home({ onChatStateChange }) {
     };
 
     const onPartnerDisconnected = ({ reason }) => {
+      activeRoomIdRef.current = null;
       setChatStatus("ended");
       setPartnerTyping(false);
       setEndReason(reason || "Stranger disconnected.");
@@ -454,6 +488,7 @@ export default function Home({ onChatStateChange }) {
 
   const beginMatchmaking = useCallback(() => {
     window.scrollTo({ top: 0, behavior: "instant" });
+    activeRoomIdRef.current = null;
     setView("chat");
     setChatStatus("searching");
     setIsPrivateChat(false);
@@ -564,6 +599,9 @@ export default function Home({ onChatStateChange }) {
   };
 
   const handleSendMessage = (text, replyTo) => {
+    if (!socket.connected) {
+      socket.connect();
+    }
     socket.emit("send_message", {
       id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       text,
@@ -604,6 +642,7 @@ export default function Home({ onChatStateChange }) {
   };
 
   const handleNextStranger = useCallback(() => {
+    activeRoomIdRef.current = null;
     socket.emit("leave_chat");
     beginMatchmaking();
   }, [beginMatchmaking]);
@@ -618,11 +657,13 @@ export default function Home({ onChatStateChange }) {
       setBlockedIds(updated);
       sessionStorage.setItem("ghostchat_blocked", JSON.stringify(updated));
     }
+    activeRoomIdRef.current = null;
     socket.emit("leave_chat", { reported: true });
     beginMatchmaking();
   };
 
   const handleLeaveToHome = () => {
+    activeRoomIdRef.current = null;
     socket.emit("leave_chat");
     socket.emit("cancel_search");
     setMessages([]);

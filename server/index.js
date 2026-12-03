@@ -42,7 +42,10 @@ const io = new Server(server, {
   cors: {
     origin: "*",
     methods: ["GET", "POST"]
-  }
+  },
+  // 2.5 minutes (150,000 ms) timeout so switching apps/notifications on mobile doesn't drop chat
+  pingTimeout: 150000,
+  pingInterval: 25000
 });
 
 // Ephemeral RAM-only Invite Rooms: code -> { hostId, hostProfile, guestId, guestProfile }
@@ -98,6 +101,17 @@ io.on("connection", (socket) => {
   const initialUsername = generateUniqueUsername(socket.id);
   socket.emit("assigned_username", initialUsername);
   broadcastOnlineCount();
+
+  // Verify whether client's active room is still alive after returning from background
+  socket.on("verify_room", ({ roomId } = {}) => {
+    if (!roomId) return;
+    const activeRoom = getAnyActiveRoom(socket.id);
+    if (!activeRoom || activeRoom.roomId !== roomId) {
+      socket.emit("partner_disconnected", {
+        reason: "Connection timed out while you were away."
+      });
+    }
+  });
 
   socket.on("request_new_username", () => {
     const newName = generateUniqueUsername(socket.id);
@@ -377,7 +391,12 @@ io.on("connection", (socket) => {
 
   socket.on("send_message", (data) => {
     const roomInfo = getAnyActiveRoom(socket.id);
-    if (!roomInfo) return;
+    if (!roomInfo) {
+      socket.emit("partner_disconnected", {
+        reason: "Session expired while away. Find a new stranger!"
+      });
+      return;
+    }
 
     if (!checkRateLimit(socket.id)) {
       socket.emit("system_warning", "You are sending messages too fast. Slow down!");
