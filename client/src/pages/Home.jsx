@@ -248,7 +248,11 @@ export default function Home({ onChatStateChange }) {
           roomId: activeRoomIdRef.current
         });
       } else if (inviteCode) {
-        socket.emit("rebind_invite_room", { code: inviteCode, role: "host" });
+        socket.emit("rebind_invite_room", {
+          code: inviteCode,
+          role: "host",
+          profile: { username, gender, country }
+        });
       } else if (guestLobbyInfo?.code) {
         socket.emit("rebind_invite_room", {
           code: guestLobbyInfo.code,
@@ -268,7 +272,11 @@ export default function Home({ onChatStateChange }) {
           roomId: activeRoomIdRef.current
         });
       } else if (inviteCode) {
-        socket.emit("rebind_invite_room", { code: inviteCode, role: "host" });
+        socket.emit("rebind_invite_room", {
+          code: inviteCode,
+          role: "host",
+          profile: { username, gender, country }
+        });
       } else if (guestLobbyInfo?.code) {
         socket.emit("rebind_invite_room", {
           code: guestLobbyInfo.code,
@@ -286,7 +294,7 @@ export default function Home({ onChatStateChange }) {
       window.removeEventListener("focus", syncStateOnReturn);
       socket.off("connect", handleSocketConnect);
     };
-  }, [chatStatus, inviteCode, guestLobbyInfo]);
+  }, [chatStatus, inviteCode, guestLobbyInfo, username, gender, country]);
 
   useEffect(() => {
     if (chatStatus !== "connected") return;
