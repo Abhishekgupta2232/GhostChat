@@ -57,43 +57,43 @@ export default function Navbar({ theme, setTheme, onlineCount }) {
 
   return (
     <header className="sticky top-0 z-40 w-full glass-panel border-b border-borderSubtle">
-      <div className="max-w-5xl mx-auto px-3 sm:px-4 h-14 sm:h-16 flex items-center justify-between gap-1.5 sm:gap-3">
+      <div className="max-w-5xl mx-auto px-2.5 sm:px-4 h-14 sm:h-16 flex items-center justify-between gap-1 sm:gap-3">
         {/* Brand Logo & Text */}
         <Link
           to="/"
           onClick={handleScrollToSetupCard}
-          className="flex items-center gap-2 min-w-0 shrink cursor-pointer"
+          className="flex items-center gap-1.5 sm:gap-2 min-w-0 shrink cursor-pointer"
         >
-          <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-gradient-to-br from-accentPrimary to-accentSecondary flex items-center justify-center shadow-lg shadow-accentPrimary/20 shrink-0">
+          <div className="w-7 h-7 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl bg-gradient-to-br from-accentPrimary to-accentSecondary flex items-center justify-center shadow-lg shadow-accentPrimary/20 shrink-0">
             <Ghost className="w-4 h-4 sm:w-5 sm:h-5 text-white" />
           </div>
           <div className="flex flex-col min-w-0">
-            <span className="font-bold text-base sm:text-lg tracking-tight leading-none truncate">
+            <span className="font-bold text-sm sm:text-lg tracking-tight leading-none truncate">
               Ghost<span className="text-accentPrimary">Chat</span>
             </span>
-            <span className="hidden xs:block sm:block text-[9px] sm:text-[10px] text-textMuted tracking-wider uppercase mt-0.5 truncate">
+            <span className="hidden sm:block text-[10px] text-textMuted tracking-wider uppercase mt-0.5 truncate">
               Zero-Log Ephemeral
             </span>
           </div>
         </Link>
 
         {/* Right Controls */}
-        <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
-          {/* Live Online Counter */}
+        <div className="flex items-center gap-1 sm:gap-3 shrink-0">
+          {/* Live Online Counter (Visible on both Mobile & Desktop) */}
           <div
-            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-bgSecondary/90 border border-borderSubtle text-xs font-medium"
+            className="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-full bg-bgSecondary/90 border border-borderSubtle text-[11px] sm:text-xs font-medium shrink-0"
             title="Active ghosts online right now"
           >
-            <span className="relative flex h-2 w-2">
+            <span className="relative flex h-2 w-2 shrink-0">
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
               <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-400" />
             </span>
             <span className="font-mono font-semibold text-textMain">{onlineCount}</span>
-            <span className="hidden sm:inline text-textMuted">Online</span>
+            <span className="text-textMuted">Online</span>
           </div>
 
           {/* 3-Theme Switcher */}
-          <div className="flex items-center gap-1.5 px-2 py-1.5 rounded-full bg-bgSecondary/90 border border-borderSubtle">
+          <div className="flex items-center gap-1 sm:gap-1.5 px-1.5 sm:px-2 py-1 sm:py-1.5 rounded-full bg-bgSecondary/90 border border-borderSubtle shrink-0">
             <Palette className="w-3.5 h-3.5 text-textMuted hidden sm:block" />
             {THEMES.map((t) => (
               <button
@@ -102,7 +102,7 @@ export default function Navbar({ theme, setTheme, onlineCount }) {
                 onClick={() => setTheme(t.id)}
                 title={t.label}
                 aria-label={`Switch to ${t.label} theme`}
-                className={`w-3.5 h-3.5 sm:w-4 sm:h-4 rounded-full transition-transform ${t.dot} ${
+                className={`w-3 h-3 sm:w-4 sm:h-4 rounded-full transition-transform ${t.dot} ${
                   theme === t.id
                     ? "ring-2 ring-white scale-110"
                     : "opacity-55 hover:opacity-100"
@@ -115,7 +115,7 @@ export default function Navbar({ theme, setTheme, onlineCount }) {
           <button
             type="button"
             onClick={handleShareInvite}
-            className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full bg-accentPrimary/15 hover:bg-accentPrimary/25 border border-accentPrimary/35 text-xs font-medium text-textMain transition-colors"
+            className="flex items-center gap-1.5 p-1.5 sm:px-3 sm:py-1.5 rounded-full bg-accentPrimary/15 hover:bg-accentPrimary/25 border border-accentPrimary/35 text-xs font-medium text-textMain transition-colors shrink-0"
             title="Share GhostChat invite link"
           >
             {copied ? (
