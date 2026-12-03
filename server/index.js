@@ -49,7 +49,7 @@ const io = new Server(server, {
   pingInterval: 25000
 });
 
-// Ephemeral RAM-only Invite Rooms: code -> { hostId, hostProfile, guestId, guestProfile }
+// Ephemeral RAM-only Invite Rooms: code -> { code, hostId, hostProfile, hostTimer, guestId, guestProfile, guestTimer }
 const inviteRooms = new Map();
 
 // Active private room mapping: socketId -> { roomId, partnerId, msgCount }
@@ -92,6 +92,14 @@ function getAnyActiveRoom(socketId) {
   return getRoomInfo(socketId) || privateRooms.get(socketId) || null;
 }
 
+function findPendingInviteBySocket(socketId) {
+  for (const [code, room] of inviteRooms.entries()) {
+    if (room.hostId === socketId) return { code, room, role: "host" };
+    if (room.guestId === socketId) return { code, room, role: "guest" };
+  }
+  return null;
+}
+
 function rebindPrivateSocket(oldSocketId, newSocketId) {
   const info = privateRooms.get(oldSocketId);
   if (!info) return null;
@@ -107,7 +115,6 @@ function rebindPrivateSocket(oldSocketId, newSocketId) {
   return info;
 }
 
-// Auto-rebind helper: heals race conditions when a mobile client sends an event right after reconnecting
 function performRebind(socket, sessionToken, roomId) {
   if (!sessionToken) return null;
   const session = activeSessions.get(sessionToken);
@@ -145,7 +152,6 @@ function performRebind(socket, sessionToken, roomId) {
   return getAnyActiveRoom(socket.id);
 }
 
-// Resolve room either directly by socket.id OR auto-heal using sessionToken
 function resolveActiveRoom(socket, sessionToken = null, roomId = null) {
   const direct = getAnyActiveRoom(socket.id);
   if (direct) return direct;
@@ -172,6 +178,8 @@ function cleanupInviteState(socketId, notifyPartner = true) {
 
   for (const [code, room] of inviteRooms.entries()) {
     if (room.hostId === socketId) {
+      if (room.hostTimer) clearTimeout(room.hostTimer);
+      if (room.guestTimer) clearTimeout(room.guestTimer);
       if (room.guestId && notifyPartner) {
         io.to(room.guestId).emit("invite_room_closed", {
           reason: "Your friend closed the invite room."
@@ -179,6 +187,8 @@ function cleanupInviteState(socketId, notifyPartner = true) {
       }
       inviteRooms.delete(code);
     } else if (room.guestId === socketId) {
+      if (room.guestTimer) clearTimeout(room.guestTimer);
+      room.guestTimer = null;
       room.guestId = null;
       room.guestProfile = null;
       if (notifyPartner) {
@@ -207,7 +217,6 @@ io.on("connection", (socket) => {
   socket.emit("assigned_username", initialUsername);
   broadcastOnlineCount();
 
-  // Explicit mobile session rebind on app switch return
   socket.on("rebind_session", ({ sessionToken, roomId } = {}) => {
     const roomInfo = performRebind(socket, sessionToken, roomId);
     if (!roomInfo) {
@@ -217,6 +226,52 @@ io.on("connection", (socket) => {
       return;
     }
     socket.emit("session_rebound", { roomId: roomInfo.roomId });
+  });
+
+  // Rebind pending invite room host or guest after mobile app-switch (e.g., sharing link on WhatsApp)
+  socket.on("rebind_invite_room", ({ code, role } = {}) => {
+    const cleanCode = String(code || "").trim().toUpperCase();
+    const room = inviteRooms.get(cleanCode);
+    if (!room) {
+      if (role === "host") {
+        socket.emit("invite_room_closed", {
+          reason: "Your invite room expired while away."
+        });
+      }
+      return;
+    }
+
+    if (role === "host") {
+      if (room.hostTimer) {
+        clearTimeout(room.hostTimer);
+        room.hostTimer = null;
+      }
+      const oldHostId = room.hostId;
+      room.hostId = socket.id;
+      room.hostProfile.id = socket.id;
+      if (oldHostId !== socket.id) {
+        releaseUsernameBySocket(oldHostId);
+      }
+      socket.emit("invite_room_rebound", {
+        code: cleanCode,
+        guest: room.guestProfile
+      });
+    } else if (role === "guest" && room.guestProfile) {
+      if (room.guestTimer) {
+        clearTimeout(room.guestTimer);
+        room.guestTimer = null;
+      }
+      const oldGuestId = room.guestId;
+      room.guestId = socket.id;
+      room.guestProfile.id = socket.id;
+      if (oldGuestId !== socket.id) {
+        releaseUsernameBySocket(oldGuestId);
+      }
+      io.to(room.hostId).emit("invite_guest_joined", {
+        code: cleanCode,
+        guest: room.guestProfile
+      });
+    }
   });
 
   socket.on("request_new_username", () => {
@@ -249,6 +304,7 @@ io.on("connection", (socket) => {
     inviteRooms.set(code, {
       code,
       hostId: socket.id,
+      hostTimer: null,
       hostProfile: {
         id: socket.id,
         username: finalUsername,
@@ -256,6 +312,7 @@ io.on("connection", (socket) => {
         country: profile?.country || { code: "UN", name: "Anonymous", flag: "🌍" }
       },
       guestId: null,
+      guestTimer: null,
       guestProfile: null
     });
 
@@ -263,14 +320,17 @@ io.on("connection", (socket) => {
   });
 
   socket.on("cancel_invite_room", (code) => {
-    const room = inviteRooms.get(code);
-    if (room && room.hostId === socket.id) {
-      if (room.guestId) {
+    const cleanCode = String(code || "").trim().toUpperCase();
+    const room = inviteRooms.get(cleanCode);
+    if (room) {
+      if (room.hostTimer) clearTimeout(room.hostTimer);
+      if (room.guestTimer) clearTimeout(room.guestTimer);
+      if (room.guestId && room.guestId !== socket.id) {
         io.to(room.guestId).emit("invite_room_closed", {
           reason: "Your friend canceled the invite."
         });
       }
-      inviteRooms.delete(code);
+      inviteRooms.delete(cleanCode);
     }
   });
 
@@ -291,6 +351,11 @@ io.on("connection", (socket) => {
     if (room.guestId && room.guestId !== socket.id) {
       socket.emit("invite_error", "This private room already has a friend waiting.");
       return;
+    }
+
+    if (room.guestTimer) {
+      clearTimeout(room.guestTimer);
+      room.guestTimer = null;
     }
 
     const claim = claimUsername(profile?.username, socket.id);
@@ -323,19 +388,34 @@ io.on("connection", (socket) => {
     const cleanCode = String(code || "").trim().toUpperCase();
     const room = inviteRooms.get(cleanCode);
 
-    if (!room || room.hostId !== socket.id || !room.guestId) {
+    if (!room || !room.guestId) {
       socket.emit("invite_error", "Your friend is no longer in the waiting room.");
       return;
+    }
+
+    // Rebind host socket automatically if host returned from background and clicked Start immediately
+    if (room.hostId !== socket.id) {
+      if (room.hostTimer) {
+        clearTimeout(room.hostTimer);
+        room.hostTimer = null;
+      }
+      releaseUsernameBySocket(room.hostId);
+      room.hostId = socket.id;
     }
 
     const hostSocket = io.sockets.sockets.get(room.hostId);
     const guestSocket = io.sockets.sockets.get(room.guestId);
 
     if (!hostSocket || !guestSocket) {
+      if (room.hostTimer) clearTimeout(room.hostTimer);
+      if (room.guestTimer) clearTimeout(room.guestTimer);
       inviteRooms.delete(cleanCode);
       socket.emit("invite_error", "Friend disconnected before chat started.");
       return;
     }
+
+    if (room.hostTimer) clearTimeout(room.hostTimer);
+    if (room.guestTimer) clearTimeout(room.guestTimer);
 
     const claim = claimUsername(hostProfile?.username, socket.id);
     const updatedHost = {
@@ -609,6 +689,7 @@ io.on("connection", (socket) => {
     const token = socketToToken.get(socket.id);
     const session = token ? activeSessions.get(token) : null;
     const activeRoom = getAnyActiveRoom(socket.id);
+    const pendingInvite = findPendingInviteBySocket(socket.id);
 
     if (session && activeRoom) {
       io.to(activeRoom.partnerId).emit("partner_tab_visibility", false);
@@ -616,6 +697,27 @@ io.on("connection", (socket) => {
         finalizeDisconnect(session.socketId);
         broadcastOnlineCount();
       }, RECONNECT_GRACE_MS);
+    } else if (pendingInvite) {
+      const { code, room, role } = pendingInvite;
+      if (role === "host") {
+        room.hostTimer = setTimeout(() => {
+          const current = inviteRooms.get(code);
+          if (current && current.hostId === socket.id) {
+            cleanupInviteState(socket.id, true);
+            releaseUsernameBySocket(socket.id);
+            broadcastOnlineCount();
+          }
+        }, RECONNECT_GRACE_MS);
+      } else {
+        room.guestTimer = setTimeout(() => {
+          const current = inviteRooms.get(code);
+          if (current && current.guestId === socket.id) {
+            cleanupInviteState(socket.id, true);
+            releaseUsernameBySocket(socket.id);
+            broadcastOnlineCount();
+          }
+        }, RECONNECT_GRACE_MS);
+      }
     } else {
       finalizeDisconnect(socket.id);
     }

@@ -135,7 +135,7 @@ const FEATURE_CARDS = [
 export default function Home({ onChatStateChange }) {
   const [view, setView] = useState("setup");
   const [showConsent, setShowConsent] = useState(false);
-  const [pendingAction, setPendingAction] = useState("random"); // "random" | "join_invite"
+  const [pendingAction, setPendingAction] = useState("random");
   const [hasConsented, setHasConsented] = useState(() => {
     return sessionStorage.getItem("ghostchat_consented") === "true";
   });
@@ -186,7 +186,6 @@ export default function Home({ onChatStateChange }) {
     return () => onChatStateChange?.(false);
   }, [view, onChatStateChange]);
 
-  // Check URL query ?interest=music OR ?room=CODE
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const sharedTag = params.get("interest");
@@ -232,21 +231,28 @@ export default function Home({ onChatStateChange }) {
     return msgList.filter((m) => !idsToDrop.has(m.id));
   }, []);
 
-  // Rebind session seamlessly when returning from another app/notification on mobile
+  // Rebind active chat OR pending invite room when returning from another app on mobile
   useEffect(() => {
-    const attemptRebind = () => {
+    const syncStateOnReturn = () => {
       if (document.hidden) return;
+      if (!socket.connected) {
+        socket.connect();
+      }
       if (
         chatStatus === "connected" &&
         activeRoomIdRef.current &&
         sessionTokenRef.current
       ) {
-        if (!socket.connected) {
-          socket.connect();
-        }
         socket.emit("rebind_session", {
           sessionToken: sessionTokenRef.current,
           roomId: activeRoomIdRef.current
+        });
+      } else if (inviteCode) {
+        socket.emit("rebind_invite_room", { code: inviteCode, role: "host" });
+      } else if (guestLobbyInfo?.code) {
+        socket.emit("rebind_invite_room", {
+          code: guestLobbyInfo.code,
+          role: "guest"
         });
       }
     };
@@ -261,19 +267,26 @@ export default function Home({ onChatStateChange }) {
           sessionToken: sessionTokenRef.current,
           roomId: activeRoomIdRef.current
         });
+      } else if (inviteCode) {
+        socket.emit("rebind_invite_room", { code: inviteCode, role: "host" });
+      } else if (guestLobbyInfo?.code) {
+        socket.emit("rebind_invite_room", {
+          code: guestLobbyInfo.code,
+          role: "guest"
+        });
       }
     };
 
-    document.addEventListener("visibilitychange", attemptRebind);
-    window.addEventListener("focus", attemptRebind);
+    document.addEventListener("visibilitychange", syncStateOnReturn);
+    window.addEventListener("focus", syncStateOnReturn);
     socket.on("connect", handleSocketConnect);
 
     return () => {
-      document.removeEventListener("visibilitychange", attemptRebind);
-      window.removeEventListener("focus", attemptRebind);
+      document.removeEventListener("visibilitychange", syncStateOnReturn);
+      window.removeEventListener("focus", syncStateOnReturn);
       socket.off("connect", handleSocketConnect);
     };
-  }, [chatStatus]);
+  }, [chatStatus, inviteCode, guestLobbyInfo]);
 
   useEffect(() => {
     if (chatStatus !== "connected") return;
@@ -321,6 +334,10 @@ export default function Home({ onChatStateChange }) {
       setInviteError("");
     };
 
+    const onInviteRoomRebound = ({ guest }) => {
+      setWaitingGuest(guest || null);
+    };
+
     const onInviteGuestJoined = ({ guest }) => {
       setWaitingGuest(guest);
       setInviteError("");
@@ -336,6 +353,8 @@ export default function Home({ onChatStateChange }) {
     };
 
     const onInviteRoomClosed = ({ reason }) => {
+      setInviteCode("");
+      setWaitingGuest(null);
       setGuestLobbyInfo(null);
       setIncomingRoomCode("");
       setInviteError(reason || "Invite room was closed.");
@@ -465,6 +484,7 @@ export default function Home({ onChatStateChange }) {
 
     socket.on("assigned_username", onAssignedUsername);
     socket.on("invite_room_created", onInviteRoomCreated);
+    socket.on("invite_room_rebound", onInviteRoomRebound);
     socket.on("invite_guest_joined", onInviteGuestJoined);
     socket.on("invite_guest_left", onInviteGuestLeft);
     socket.on("invite_waiting_for_host", onInviteWaitingForHost);
@@ -486,6 +506,7 @@ export default function Home({ onChatStateChange }) {
     return () => {
       socket.off("assigned_username", onAssignedUsername);
       socket.off("invite_room_created", onInviteRoomCreated);
+      socket.off("invite_room_rebound", onInviteRoomRebound);
       socket.off("invite_guest_joined", onInviteGuestJoined);
       socket.off("invite_guest_left", onInviteGuestLeft);
       socket.off("invite_waiting_for_host", onInviteWaitingForHost);
@@ -580,6 +601,9 @@ export default function Home({ onChatStateChange }) {
 
   const handleStartInviteChat = () => {
     if (!inviteCode || !waitingGuest) return;
+    if (!socket.connected) {
+      socket.connect();
+    }
     socket.emit("start_invite_chat", {
       code: inviteCode,
       hostProfile: { username, gender, country }
