@@ -31,6 +31,7 @@ import ChatWindow from "../components/ChatWindow";
 import AdSlot from "../components/AdSlot";
 import { detectUserCountry } from "../data/countries";
 import { socket } from "../utils/socket";
+import { trackEvent } from "../utils/analytics";
 
 const FAQ_ITEMS = [
   {
@@ -231,7 +232,6 @@ export default function Home({ onChatStateChange }) {
     return msgList.filter((m) => !idsToDrop.has(m.id));
   }, []);
 
-  // Rebind active chat OR pending invite room when returning from another app on mobile
   useEffect(() => {
     const syncStateOnReturn = () => {
       if (document.hidden) return;
@@ -340,6 +340,7 @@ export default function Home({ onChatStateChange }) {
       setInviteCode(code);
       setWaitingGuest(null);
       setInviteError("");
+      trackEvent("invite_created", { country: country?.code || "UN" });
     };
 
     const onInviteRoomRebound = ({ guest }) => {
@@ -411,6 +412,11 @@ export default function Home({ onChatStateChange }) {
         window.history.replaceState({}, "", window.location.pathname);
       }
       setChatStatus("connected");
+
+      trackEvent("match_connected", {
+        chat_type: data.isPrivateInvite ? "private_invite" : matchMode,
+        has_shared_interests: Boolean(data.sharedInterests?.length)
+      });
     };
 
     const onReceiveMessage = (packet) => {
@@ -533,7 +539,7 @@ export default function Home({ onChatStateChange }) {
       socket.off("system_warning", onSystemWarning);
       socket.off("partner_disconnected", onPartnerDisconnected);
     };
-  }, [pushSystemEvent, applyRollingVanishCleanup]);
+  }, [pushSystemEvent, applyRollingVanishCleanup, country, matchMode]);
 
   const beginMatchmaking = useCallback(() => {
     window.scrollTo({ top: 0, behavior: "instant" });
@@ -547,6 +553,12 @@ export default function Home({ onChatStateChange }) {
     setSystemNotice("");
     setVanishMode(false);
 
+    trackEvent("chat_started", {
+      match_mode: matchMode,
+      interest_count: interests.length,
+      country: country?.code || "UN"
+    });
+
     socket.emit("find_match", {
       username,
       gender,
@@ -559,6 +571,7 @@ export default function Home({ onChatStateChange }) {
 
   const executeJoinInviteRoom = useCallback(() => {
     if (!incomingRoomCode) return;
+    trackEvent("invite_joined", { country: country?.code || "UN" });
     socket.emit("join_invite_room", {
       code: incomingRoomCode,
       profile: { username, gender, country }
@@ -612,6 +625,10 @@ export default function Home({ onChatStateChange }) {
     if (!socket.connected) {
       socket.connect();
     }
+    trackEvent("chat_started", {
+      match_mode: "private_invite",
+      country: country?.code || "UN"
+    });
     socket.emit("start_invite_chat", {
       code: inviteCode,
       hostProfile: { username, gender, country }
