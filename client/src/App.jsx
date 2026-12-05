@@ -5,6 +5,7 @@ import Footer from "./components/Footer";
 import InstallAppBanner from "./components/InstallAppBanner";
 import Home from "./pages/Home";
 import LegalPages from "./pages/LegalPages";
+import SeoLandingPage from "./pages/SeoLandingPage";
 import { socket } from "./utils/socket";
 
 function ScrollToTop() {
@@ -78,6 +79,14 @@ export default function App() {
                 onChatStateChange={setIsChatActive}
               />
             }
+          />
+          <Route
+            path="/omegle-alternative"
+            element={<SeoLandingPage slug="omegle-alternative" />}
+          />
+          <Route
+            path="/anonymous-chat-without-login"
+            element={<SeoLandingPage slug="anonymous-chat-without-login" />}
           />
           <Route path="/video" element={<LegalPages type="video" />} />
           <Route path="/privacy" element={<LegalPages type="privacy" />} />
