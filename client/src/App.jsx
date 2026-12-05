@@ -88,11 +88,31 @@ export default function App() {
             path="/anonymous-chat-without-login"
             element={<SeoLandingPage slug="anonymous-chat-without-login" />}
           />
+          <Route
+            path="/random-chat"
+            element={<SeoLandingPage slug="random-chat" />}
+          />
+          <Route
+            path="/chat-with-strangers"
+            element={<SeoLandingPage slug="chat-with-strangers" />}
+          />
+          <Route
+            path="/private-chat-room"
+            element={<SeoLandingPage slug="private-chat-room" />}
+          />
+          <Route
+            path="/vanish-mode-chat"
+            element={<SeoLandingPage slug="vanish-mode-chat" />}
+          />
           <Route path="/video" element={<LegalPages type="video" />} />
           <Route path="/privacy" element={<LegalPages type="privacy" />} />
           <Route path="/terms" element={<LegalPages type="terms" />} />
           <Route path="/guidelines" element={<LegalPages type="guidelines" />} />
           <Route path="/about" element={<LegalPages type="about" />} />
+          <Route
+            path="*"
+            element={<SeoLandingPage slug="omegle-alternative" />}
+          />
         </Routes>
       </main>
 
