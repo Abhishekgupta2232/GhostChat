@@ -25,7 +25,7 @@ export default function Footer() {
   return (
     <footer className="mt-12 w-full border-t border-white/10 bg-[#06060b]/90 backdrop-blur-xl">
       <div className="max-w-5xl mx-auto px-4 py-8 sm:py-10">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8 pb-8 border-b border-white/[0.07]">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-8 pb-8 border-b border-white/[0.07]">
           {/* Column 1: Brand & Ephemeral Promise */}
           <div className="space-y-3">
             <Link
@@ -49,7 +49,46 @@ export default function Footer() {
             </div>
           </div>
 
-          {/* Column 2: Platform */}
+          {/* Column 2: Explore Chat Modes (SEO Internal Links) */}
+          <div>
+            <h3 className="text-xs font-bold uppercase tracking-wider text-white mb-3">
+              Explore Chat Modes
+            </h3>
+            <ul className="space-y-2.5 text-xs text-textMuted">
+              <li>
+                <Link to="/omegle-alternative" className="hover:text-white transition-colors">
+                  Omegle Alternative
+                </Link>
+              </li>
+              <li>
+                <Link to="/anonymous-chat-without-login" className="hover:text-white transition-colors">
+                  Anonymous Chat Without Login
+                </Link>
+              </li>
+              <li>
+                <Link to="/random-chat" className="hover:text-white transition-colors">
+                  Free Random Chat
+                </Link>
+              </li>
+              <li>
+                <Link to="/chat-with-strangers" className="hover:text-white transition-colors">
+                  Chat With Strangers
+                </Link>
+              </li>
+              <li>
+                <Link to="/private-chat-room" className="hover:text-white transition-colors">
+                  Private Chat Room (Link & QR)
+                </Link>
+              </li>
+              <li>
+                <Link to="/vanish-mode-chat" className="hover:text-white transition-colors">
+                  Smart Vanish Mode Chat
+                </Link>
+              </li>
+            </ul>
+          </div>
+
+          {/* Column 3: Platform */}
           <div>
             <h3 className="text-xs font-bold uppercase tracking-wider text-white mb-3">
               Platform
@@ -86,7 +125,7 @@ export default function Footer() {
             </ul>
           </div>
 
-          {/* Column 3: Legal & Privacy */}
+          {/* Column 4: Legal & Privacy */}
           <div>
             <h3 className="text-xs font-bold uppercase tracking-wider text-white mb-3">
               Legal & Policies
